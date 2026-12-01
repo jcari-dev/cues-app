@@ -201,44 +201,6 @@
 
   // Rendering
 
-  function describe(step, index) {
-    const attempt = state.attempts.find((a) => a.indexes.includes(index));
-    const journeyStep = attempt && attempt.journey.steps.find((s) => stepMatches(s, step));
-    const position = journeyStep ? attempt.journey.steps.indexOf(journeyStep) + 1 : null;
-    const context = attempt ? `${attempt.journey.name}${position ? `, step ${position} of ${attempt.journey.steps.length}` : ''}` : null;
-    switch (step.kind) {
-      case 'view':
-        return { what: ['Opened ', el('b', null, data.pages[step.name] || step.name)] };
-      case 'click':
-        return {
-          what: [journeyStep ? el('b', null, journeyStep.says) : ['Clicked ', el('b', null, `“${step.label || step.name}”`)],
-            context ? el('small', null, context) : null]
-        };
-      case 'response': {
-        const tone = isFailure(step) ? 'fail' : step.status >= 400 ? 'warn' : 'ok';
-        const text = step.status === 0 ? 'Never reached the server' : tone === 'fail' ? 'Server failed' : tone === 'warn' ? 'Server turned it down' : 'Server accepted it';
-        return {
-          tone,
-          what: [el('b', null, text), el('small', null, [step.req, context].filter(Boolean).join(' · '))],
-          badge: el('span', { class: `badge badge-${tone}` }, step.status === 0 ? 'No answer' : String(step.status))
-        };
-      }
-      case 'event':
-        return {
-          tone: 'ok',
-          what: [el('b', null, journeyStep ? journeyStep.says : step.name), el('small', null, [step.req, context].filter(Boolean).join(' · '))],
-          badge: el('span', { class: 'badge badge-server' }, 'Server record')
-        };
-      case 'gap':
-        return {
-          what: [el('b', null, `${step.missing} steps missing`), el('small', null, 'Often an ad blocker or a dropped connection')],
-          badge: el('span', { class: 'badge badge-warn' }, 'Gap')
-        };
-      default:
-        return { what: [step.name] };
-    }
-  }
-
   function renderJourneys() {
     const cards = state.attempts.slice().reverse().map((attempt) => {
       const total = attempt.journey.steps.length;
@@ -270,28 +232,140 @@
     $('show-all').setAttribute('aria-pressed', String(state.selected === null));
   }
 
-  function renderTimeline() {
-    const indexes = state.selected ? state.selected.indexes : state.steps.map((_, i) => i);
-    const rows = [];
-    let lastDay = null;
+  // The timeline tells the story in moments: each journey attempt becomes one block that lists
+  // the journey's steps in order (done, failed or never reached), and plain browsing between
+  // journeys collapses into a single line of pages.
+
+  const OUTCOME_LABEL = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'in-progress': 'In progress' };
+
+  function segmentsFor(indexes) {
+    const segments = [];
+    const shown = new Set();
     for (const index of indexes) {
       const step = state.steps[index];
-      const day = dayFormat.format(new Date(step.at));
-      if (day !== lastDay) {
-        rows.push(el('li', { class: 'day' }, day));
-        lastDay = day;
+      const attempt = state.attempts.find((a) => a.indexes.includes(index));
+      if (attempt) {
+        if (!shown.has(attempt)) {
+          shown.add(attempt);
+          segments.push({ type: 'journey', attempt, start: attempt.startedAt, end: attempt.endedAt });
+        }
+        continue;
       }
-      const view = describe(step, index);
-      rows.push(el('li', { class: 'entry', 'data-kind': step.kind, 'data-tone': view.tone },
-        el('time', null, timeFormat.format(new Date(step.at))),
-        el('span', { class: 'node', 'aria-hidden': 'true' }),
-        el('span', { class: 'what' }, view.what),
-        view.badge || el('span')));
+      if (step.kind === 'response') continue;
+      const last = segments[segments.length - 1];
+      if (last && last.type === 'browse' && Date.parse(step.at) - Date.parse(last.end) < ABANDON_AFTER_MS) {
+        last.items.push(step);
+        last.end = step.at;
+      } else {
+        segments.push({ type: 'browse', items: [step], start: step.at, end: step.at });
+      }
+    }
+    return segments;
+  }
+
+  function laterText(ms) {
+    const minutes = Math.round(ms / 60000);
+    if (minutes < 2) return null;
+    if (minutes < 60) return `${minutes} minutes later`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} later`;
+    const days = Math.round(hours / 24);
+    return `${days} day${days > 1 ? 's' : ''} later`;
+  }
+
+  function joined(parts) {
+    return parts.flatMap((part, i) => (i ? [' · ', part] : [part]));
+  }
+
+  function beat(tone, icon, says, notes, extra, at) {
+    return el('li', { class: 'beat', 'data-state': tone },
+      el('span', { class: 'beat-icon', 'aria-hidden': 'true' }, icon),
+      el('div', { class: 'beat-body' },
+        el('span', { class: 'beat-says' }, says),
+        notes.length ? el('span', { class: 'beat-note' }, joined(notes)) : null,
+        extra),
+      el('time', null, at ? timeFormat.format(new Date(at)) : ''));
+  }
+
+  function storyBlock(attempt) {
+    const steps = attempt.indexes.map((i) => state.steps[i]);
+    const total = attempt.journey.steps.length;
+    const receipt = receiptFor(attempt);
+    const beats = [];
+    attempt.journey.steps.forEach((journeyStep, i) => {
+      const hits = steps.filter((step) => stepMatches(journeyStep, step));
+      const last = hits[hits.length - 1];
+      const reached = i < attempt.reached;
+      const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
+      const notes = [];
+      if (journeyStep.tag && hits.length > 1) notes.push(`Tried ${hits.length} times`);
+      if (journeyStep.server && last && last.req) notes.push(el('code', null, last.req));
+      if (!reached) notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
+      const extra = [];
+      if (journeyStep.server && reached) extra.push(el('span', { class: 'badge badge-server' }, 'Server record'));
+      if (receipt && i === total - 1) extra.push(el('span', { class: 'receipt-tag' }, `Receipt ${receipt}`));
+      if (failedHere) {
+        extra.push(el('span', { class: 'beat-error' },
+          capitalize(failureReason(attempt.failure)) + (attempt.failure.req ? ` · ${attempt.failure.req}` : '')));
+      }
+      beats.push(beat(
+        failedHere ? 'fail' : reached ? 'done' : 'todo',
+        failedHere ? '✕' : reached ? '✓' : String(i + 1),
+        journeyStep.says,
+        notes,
+        extra.length ? el('span', { class: 'beat-extra' }, extra) : null,
+        reached && last ? last.at : null));
+      if (attempt.missing && i === attempt.reached - 1) {
+        beats.push(beat('gap', '!', `${attempt.missing} steps missing`, ['Often an ad blocker or a dropped connection'], null, null));
+      }
+    });
+    return el('li', { class: 'story', 'data-outcome': attempt.outcome },
+      el('div', { class: 'story-head' },
+        el('span', { class: 'story-name' }, attempt.journey.name),
+        el('span', { class: 'pill', 'data-outcome': attempt.outcome }, OUTCOME_LABEL[attempt.outcome]),
+        el('time', null, timeFormat.format(new Date(attempt.startedAt)))),
+      el('ol', { class: 'beats' }, beats));
+  }
+
+  function crumbText(step) {
+    switch (step.kind) {
+      case 'view': return data.pages[step.name] || step.name;
+      case 'click': return `Clicked “${step.label || step.name}”`;
+      case 'gap': return `${step.missing} steps missing`;
+      default: return step.name;
+    }
+  }
+
+  function browseLine(segment) {
+    const crumbs = segment.items.map((step) => el('span', { class: 'crumb' },
+      crumbText(step), el('time', null, timeFormat.format(new Date(step.at)))));
+    return el('li', { class: 'browse' },
+      el('span', { class: 'browse-label' }, 'Browsing'),
+      crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));
+  }
+
+  function renderTimeline() {
+    const indexes = state.selected ? state.selected.indexes : state.steps.map((_, i) => i);
+    const segments = segmentsFor(indexes);
+    const rows = [];
+    let previous = null;
+    for (const segment of segments) {
+      const day = dayFormat.format(new Date(segment.start));
+      const later = previous ? laterText(Date.parse(segment.start) - Date.parse(previous.end)) : null;
+      const newDay = !previous || day !== dayFormat.format(new Date(previous.end));
+      if (newDay || later) {
+        rows.push(el('li', { class: 'when' },
+          newDay ? el('span', null, day) : null,
+          later ? el('span', { class: 'later' }, later) : null));
+      }
+      rows.push(segment.type === 'journey' ? storyBlock(segment.attempt) : browseLine(segment));
+      previous = segment;
     }
     $('timeline').replaceChildren(...rows);
+    const count = segments.filter((segment) => segment.type === 'journey').length;
     $('timeline-scope').textContent = state.selected
       ? `${state.selected.journey.name}, ${shortFormat.format(new Date(state.selected.startedAt))}`
-      : `All ${state.steps.length} steps`;
+      : `${count} journey${count === 1 ? '' : 's'}, ${state.steps.length} steps`;
   }
 
   function renderRail() {

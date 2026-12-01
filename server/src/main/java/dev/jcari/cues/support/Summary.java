@@ -25,12 +25,14 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
     public record Fact(String label, String value, String state) {
     }
 
-    static Summary of(String account, List<Step> steps, List<Gap> gaps, ChainCheck chain, ZoneId zone) {
+    /** With journey attempts, the verdict speaks about the latest one instead of the last click. */
+    static Summary of(String account, List<Step> steps, List<Gap> gaps, ChainCheck chain, ZoneId zone,
+            List<JourneyAttempt> attempts) {
         List<Step> clicks = steps.stream().filter(step -> step.kind() == Kind.CLICK).toList();
         long errors = steps.stream().filter(Summary::isFailure).count();
         int missing = Gap.totalMissing(gaps);
 
-        Verdict verdict = verdict(steps, clicks, zone);
+        Verdict verdict = attempts.isEmpty() ? verdict(steps, clicks, zone) : journeyVerdict(attempts, zone);
         String detail = verdict.detail;
         if (missing > 0) {
             detail += " " + plural(missing, "step is", "steps are") + " missing from this trail, so part of it is unknown.";
@@ -92,6 +94,34 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         }
         return new Verdict("ok", "Clicked " + action + ". The server accepted it.",
                 "The server answered " + status + " " + at + request + ".");
+    }
+
+    private static Verdict journeyVerdict(List<JourneyAttempt> attempts, ZoneId zone) {
+        JourneyAttempt latest = attempts.getLast();
+        List<JourneyAttempt> same = attempts.stream().filter(a -> a.journey().equals(latest.journey())).toList();
+        String name = latest.name();
+        String of = " " + latest.reached() + " of " + latest.beats().size();
+        JourneyAttempt.Beat lastBeat = latest.beats().get(Math.max(0, latest.reached() - 1));
+        String when = when(lastBeat.at() != null ? lastBeat.at() : latest.endedAt(), zone);
+        String request = latest.requestId() != null ? " (request " + latest.requestId() + ")" : "";
+
+        return switch (latest.outcome()) {
+            case "completed" -> new Verdict("ok",
+                    name + ": completed" + (same.size() > 1 ? " on attempt " + same.size() : "") + ".",
+                    lastBeat.says() + " " + when + (lastBeat.server() ? ", recorded by the server" : "") + request + ".");
+            case "failed" -> {
+                JourneyAttempt.Failure failure = latest.failure();
+                String failedRequest = failure.requestId() != null ? " (request " + failure.requestId() + ")" : "";
+                yield new Verdict("fail", name + ": failed at step" + of + ".",
+                        "The customer did try" + (latest.tries() > 1 ? " " + latest.tries() + " times" : "")
+                                + ", but " + failure.reason() + failedRequest + " " + when + ".");
+            }
+            case "in-progress" -> new Verdict("unclear", name + ": in progress, step" + of + ".",
+                    lastBeat.says() + " " + when + ". The customer may still be on it.");
+            default -> new Verdict("unclear", name + ": stopped after step" + of + ".",
+                    lastBeat.says() + " " + when + ", then nothing more."
+                            + (latest.missing() > 0 ? " Steps are missing right after it, often an ad blocker or a dropped connection." : ""));
+        };
     }
 
     /** The first response after {@code click} in the same visit with the same tag. */

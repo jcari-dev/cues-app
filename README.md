@@ -101,6 +101,28 @@ Your backend can record what it actually did. These steps carry the most weight 
 cues.record(account.id(), "cancellation-saved", requestId, Map.of("plan", "monthly"));
 ```
 
+### Journeys
+
+A journey names the steps of a task, so support reads "Cancel subscription: failed at step 2 of 3" instead of a list of clicks. Put a file like this in `config/journeys.json` and set `CUES_JOURNEYS_FILE=/config/journeys.json`:
+
+```json
+{
+  "journeys": [
+    {
+      "id": "cancel",
+      "name": "Cancel subscription",
+      "steps": [
+        { "tag": "cancel-subscription", "says": "Started cancelling" },
+        { "tag": "cancel-confirm", "says": "Confirmed the cancellation" },
+        { "server": "cancellation-saved", "says": "Cancellation saved" }
+      ]
+    }
+  ]
+}
+```
+
+Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 5xx error, and it counts as stopped after 30 quiet minutes. Restart the server after changing the file.
+
 ## How the safeguards work
 
 1. **Signed token.** The account comes from a token your backend signs with HMAC-SHA256. A visitor cannot write to another account's trail.

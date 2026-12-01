@@ -1,0 +1,171 @@
+package dev.jcari.cues.support;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Groups one account's timeline into attempts at each journey, using fixed rules:
+ * <ul>
+ *   <li>an attempt starts at the journey's first tag and only moves forward in order;</li>
+ *   <li>it fails when a request it started never reaches the server or gets a 5xx answer;</li>
+ *   <li>clicking the failed step again reopens the same attempt and counts another try;</li>
+ *   <li>it is abandoned after 30 quiet minutes or when the journey starts over.</li>
+ * </ul>
+ */
+final class JourneyMatcher {
+
+    static final Duration ABANDON_AFTER = Duration.ofMinutes(30);
+    /** A response this soon after an attempt closed still belongs to it. */
+    static final Duration LATE_RESPONSE = Duration.ofMinutes(1);
+
+    private JourneyMatcher() {
+    }
+
+    static List<JourneyAttempt> match(List<Trail.Entry> entries, List<Journey> journeys, Instant now) {
+        if (journeys.isEmpty()) {
+            return List.of();
+        }
+        List<Attempt> attempts = new ArrayList<>();
+        Map<String, Attempt> open = new HashMap<>();
+
+        for (Trail.Entry entry : entries) {
+            for (Journey journey : journeys) {
+                Attempt current = open.get(journey.id());
+                if (current != null && Duration.between(current.lastAt(), entry.at()).compareTo(ABANDON_AFTER) > 0) {
+                    current.close("abandoned", open);
+                }
+                Attempt active = open.get(journey.id());
+                List<Journey.Step> steps = journey.steps();
+
+                if (steps.getFirst().matches(entry)) {
+                    if (active != null) {
+                        active.close("abandoned", open);
+                    }
+                    Attempt started = new Attempt(journey);
+                    started.add(entry);
+                    started.reached = 1;
+                    attempts.add(started);
+                    open.put(journey.id(), started);
+                    continue;
+                }
+                if (active != null && active.reached < steps.size() && steps.get(active.reached).matches(entry)) {
+                    active.add(entry);
+                    active.reached++;
+                    if (active.reached == steps.size()) {
+                        active.close("completed", open);
+                    }
+                    continue;
+                }
+                Attempt last = lastOf(attempts, journey);
+                if (active == null && last != null && "failed".equals(last.outcome)
+                        && steps.get(last.reached - 1).tag() != null
+                        && steps.get(last.reached - 1).matches(entry)) {
+                    last.outcome = null;
+                    last.failure = null;
+                    last.add(entry);
+                    open.put(journey.id(), last);
+                    continue;
+                }
+                if ("response".equals(entry.kind()) && journey.hasTag(entry.name())) {
+                    Attempt owner = active != null ? active
+                            : last != null && Duration.between(last.lastAt(), entry.at()).compareTo(LATE_RESPONSE) < 0 ? last
+                            : null;
+                    if (owner != null) {
+                        owner.add(entry);
+                        if (isFailure(entry) && !"completed".equals(owner.outcome)) {
+                            owner.failure = entry;
+                            owner.close("failed", open);
+                        }
+                    }
+                    continue;
+                }
+                if ("gap".equals(entry.type()) && active != null) {
+                    active.add(entry);
+                    active.missing += entry.missing() == null ? 0 : entry.missing();
+                }
+            }
+        }
+        for (Attempt attempt : List.copyOf(open.values())) {
+            attempt.outcome = Duration.between(attempt.lastAt(), now).compareTo(ABANDON_AFTER) > 0 ? "abandoned" : "in-progress";
+        }
+        return attempts.stream().map(Attempt::toResult).toList();
+    }
+
+    static boolean isFailure(Trail.Entry entry) {
+        return "response".equals(entry.kind()) && entry.status() != null && (entry.status() == 0 || entry.status() >= 500);
+    }
+
+    static String failureReason(int status) {
+        return status == 0 ? "the request never reached the server" : "the server failed with error " + status;
+    }
+
+    private static Attempt lastOf(List<Attempt> attempts, Journey journey) {
+        for (int i = attempts.size() - 1; i >= 0; i--) {
+            if (attempts.get(i).journey == journey) {
+                return attempts.get(i);
+            }
+        }
+        return null;
+    }
+
+    private static final class Attempt {
+
+        final Journey journey;
+        final List<Trail.Entry> entries = new ArrayList<>();
+        int reached;
+        int missing;
+        String outcome;
+        Trail.Entry failure;
+
+        Attempt(Journey journey) {
+            this.journey = journey;
+        }
+
+        void add(Trail.Entry entry) {
+            entries.add(entry);
+        }
+
+        Instant lastAt() {
+            return entries.getLast().at();
+        }
+
+        void close(String result, Map<String, Attempt> open) {
+            outcome = result;
+            open.remove(journey.id());
+        }
+
+        JourneyAttempt toResult() {
+            List<Journey.Step> steps = journey.steps();
+            List<JourneyAttempt.Beat> beats = new ArrayList<>(steps.size());
+            int tries = 1;
+            for (int i = 0; i < steps.size(); i++) {
+                Journey.Step step = steps.get(i);
+                List<Trail.Entry> hits = entries.stream().filter(step::matches).toList();
+                Trail.Entry last = hits.isEmpty() ? null : hits.getLast();
+                boolean happened = i < reached;
+                boolean failedHere = "failed".equals(outcome) && i == reached - 1;
+                if (i == reached - 1) {
+                    tries = Math.max(1, hits.size());
+                }
+                beats.add(new JourneyAttempt.Beat(step.says(), failedHere ? "failed" : happened ? "done" : "todo",
+                        step.server() != null, happened && last != null ? last.at() : null, hits.size(),
+                        last != null ? last.requestId() : null));
+            }
+            String requestId = null;
+            for (Trail.Entry entry : entries) {
+                if (entry.requestId() != null) {
+                    requestId = entry.requestId();
+                }
+            }
+            JourneyAttempt.Failure failed = failure == null ? null
+                    : new JourneyAttempt.Failure(failure.status(), failure.requestId(), failureReason(failure.status()));
+            List<Long> seqs = entries.stream().map(Trail.Entry::seq).filter(seq -> seq != null).distinct().toList();
+            return new JourneyAttempt(journey.id(), journey.name(), outcome, reached, tries,
+                    entries.getFirst().at(), lastAt(), requestId, failed, missing, seqs, beats);
+        }
+    }
+}

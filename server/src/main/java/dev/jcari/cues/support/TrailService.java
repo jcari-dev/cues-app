@@ -30,10 +30,12 @@ public class TrailService {
     static final int MAX_SEARCH_CHARS = 100;
 
     private final LedgerService ledger;
+    private final JourneyCatalog catalog;
     private final Clock clock;
 
-    TrailService(LedgerService ledger, Clock clock) {
+    TrailService(LedgerService ledger, JourneyCatalog catalog, Clock clock) {
         this.ledger = ledger;
+        this.catalog = catalog;
         this.clock = clock;
     }
 
@@ -51,9 +53,9 @@ public class TrailService {
         List<Step> steps = ledger.steps(query.account(), query.from(), query.to());
         List<Gap> gaps = Gap.find(steps);
         ChainCheck chain = ledger.verify(query.account());
-        Summary summary = Summary.of(query.account(), steps, gaps, chain, query.zone());
-
         List<Trail.Entry> entries = merge(steps, gaps);
+        List<JourneyAttempt> journeys = JourneyMatcher.match(entries, catalog.journeys(), clock.instant());
+        Summary summary = Summary.of(query.account(), steps, gaps, chain, query.zone(), journeys);
         int total = entries.size();
         if (query.search() != null && !query.search().isBlank()) {
             Set<Long> matches = ledger.search(query.account(), query.from(), query.to(), query.search().strip());
@@ -62,7 +64,7 @@ public class TrailService {
         if (query.problemsOnly()) {
             entries = entries.stream().filter(Trail.Entry::problem).toList();
         }
-        return new Trail(query.account(), query.from(), query.to(), summary, chain, entries, total);
+        return new Trail(query.account(), query.from(), query.to(), summary, chain, journeys, entries, total);
     }
 
     private void logAccess(String account, String rep) {

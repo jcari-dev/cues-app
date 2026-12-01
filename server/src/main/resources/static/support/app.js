@@ -102,36 +102,164 @@
     }
   }
 
-  function renderTimeline() {
-    const trail = state.trail;
-    const filtering = state.q.trim() !== '' || state.problems;
-    const entries = trail.entries.filter((entry) => filtering || state.all || !entry.minor);
+  function entryRow(entry) {
+    const view = describe(entry);
+    return el('li', { class: 'entry', 'data-kind': entry.kind, 'data-tone': view.tone },
+      el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at))),
+      el('span', { class: 'node', 'aria-hidden': 'true' }),
+      el('div', { class: 'what' },
+        el('div', { class: 'what-main' }, view.main),
+        view.sub ? el('div', { class: 'what-sub' }, view.sub) : null),
+      el('div', { class: 'labels' }, view.badge, entry.source ? sourceTag(entry.source) : null));
+  }
+
+  /** Every entry as its own row: used for search, problem filters and the "All steps" view. */
+  function flatRows(entries) {
     const rows = [];
     let lastDay = null;
     for (const entry of entries) {
-      const at = new Date(entry.at);
-      const day = dayFormat.format(at);
+      const day = dayFormat.format(new Date(entry.at));
       if (day !== lastDay) {
         rows.push(el('li', { class: 'day' }, day));
         lastDay = day;
       }
-      const view = describe(entry);
-      rows.push(el('li', { class: 'entry', 'data-kind': entry.kind, 'data-tone': view.tone },
-        el('time', { dateTime: entry.at }, timeFormat.format(at)),
-        el('span', { class: 'node', 'aria-hidden': 'true' }),
-        el('div', { class: 'what' },
-          el('div', { class: 'what-main' }, view.main),
-          view.sub ? el('div', { class: 'what-sub' }, view.sub) : null),
-        el('div', { class: 'labels' }, view.badge, entry.source ? sourceTag(entry.source) : null)));
+      rows.push(entryRow(entry));
     }
+    return rows;
+  }
+
+  // Story view: each journey attempt is one block listing the journey's steps in order, page
+  // views between journeys fold into one line, and anything else keeps its own row.
+
+  const OUTCOMES = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'in-progress': 'In progress' };
+
+  function laterText(ms) {
+    const minutes = Math.round(ms / 60000);
+    if (minutes < 2) return null;
+    if (minutes < 60) return `${minutes} minutes later`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} later`;
+    const days = Math.round(hours / 24);
+    return `${days} day${days > 1 ? 's' : ''} later`;
+  }
+
+  function capitalize(text) {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function inAttempt(entry, attempt) {
+    if (entry.seq !== null && entry.seq !== undefined) return attempt.seqs.includes(entry.seq);
+    return entry.type === 'gap' && attempt.missing > 0 && entry.at >= attempt.startedAt && entry.at <= attempt.endedAt;
+  }
+
+  function segmentsFor(trail) {
+    const segments = [];
+    const shown = new Set();
+    for (const entry of trail.entries) {
+      if (entry.kind === 'access') continue;
+      const attempt = trail.journeys.find((a) => inAttempt(entry, a));
+      if (attempt) {
+        if (!shown.has(attempt)) {
+          shown.add(attempt);
+          segments.push({ type: 'journey', attempt, start: attempt.startedAt, end: attempt.endedAt });
+        }
+        continue;
+      }
+      const last = segments[segments.length - 1];
+      if (entry.kind === 'view') {
+        if (last && last.type === 'browse') {
+          last.items.push(entry);
+          last.end = entry.at;
+        } else {
+          segments.push({ type: 'browse', items: [entry], start: entry.at, end: entry.at });
+        }
+        continue;
+      }
+      segments.push({ type: 'entry', entry, start: entry.at, end: entry.at });
+    }
+    return segments;
+  }
+
+  function beatRow(attempt, beat, index) {
+    const notes = [];
+    if (!beat.server && beat.tries > 1) notes.push(`Tried ${beat.tries} times`);
+    if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
+    if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
+    const failure = beat.state === 'failed' && attempt.failure
+      ? el('span', { class: 'beat-error' },
+        capitalize(attempt.failure.reason) + (attempt.failure.requestId ? ` · ${attempt.failure.requestId}` : ''))
+      : null;
+    return el('li', { class: 'beat', 'data-state': beat.state },
+      el('span', { class: 'beat-icon', 'aria-hidden': 'true' },
+        beat.state === 'done' ? '✓' : beat.state === 'failed' ? '✕' : String(index + 1)),
+      el('div', { class: 'beat-body' },
+        el('span', { class: 'beat-says' }, beat.says),
+        notes.length ? el('span', { class: 'beat-note' }, notes.flatMap((n, i) => (i ? [' · ', n] : [n]))) : null,
+        beat.server && beat.state === 'done' ? el('span', null, el('span', { class: 'tag tag-server' }, 'Server record')) : null,
+        failure),
+      el('time', beat.at ? { dateTime: beat.at } : null, beat.at ? timeFormat.format(new Date(beat.at)) : ''));
+  }
+
+  function storyBlock(attempt) {
+    const beats = attempt.beats.map((beat, i) => beatRow(attempt, beat, i));
+    if (attempt.missing > 0) {
+      beats.splice(attempt.reached, 0, el('li', { class: 'beat', 'data-state': 'gap' },
+        el('span', { class: 'beat-icon', 'aria-hidden': 'true' }, '!'),
+        el('div', { class: 'beat-body' },
+          el('span', { class: 'beat-says' }, `${attempt.missing} ${attempt.missing === 1 ? 'step' : 'steps'} missing`),
+          el('span', { class: 'beat-note' }, 'Often an ad blocker or a dropped connection')),
+        el('time', null, '')));
+    }
+    return el('li', { class: 'story', 'data-outcome': attempt.outcome },
+      el('div', { class: 'story-head' },
+        el('span', { class: 'story-name' }, attempt.name),
+        el('span', { class: 'outcome', 'data-outcome': attempt.outcome }, OUTCOMES[attempt.outcome] || attempt.outcome),
+        el('time', { dateTime: attempt.startedAt }, timeFormat.format(new Date(attempt.startedAt)))),
+      el('ol', { class: 'beats' }, beats));
+  }
+
+  function browseLine(segment) {
+    const crumbs = segment.items.map((entry) => el('span', { class: 'crumb' },
+      entry.name, el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at)))));
+    return el('li', { class: 'browse' },
+      el('span', { class: 'browse-label' }, 'Browsing'),
+      crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));
+  }
+
+  function storyRows(trail) {
+    const rows = [];
+    let previous = null;
+    for (const segment of segmentsFor(trail)) {
+      const day = dayFormat.format(new Date(segment.start));
+      const newDay = !previous || day !== dayFormat.format(new Date(previous.end));
+      const later = previous ? laterText(Date.parse(segment.start) - Date.parse(previous.end)) : null;
+      if (newDay || (later && segment.type !== 'entry')) {
+        rows.push(el('li', { class: 'day' }, newDay ? day : null,
+          later ? el('span', { class: 'later' }, later) : null));
+      }
+      rows.push(segment.type === 'journey' ? storyBlock(segment.attempt)
+        : segment.type === 'browse' ? browseLine(segment) : entryRow(segment.entry));
+      previous = segment;
+    }
+    return rows;
+  }
+
+  function renderTimeline() {
+    const trail = state.trail;
+    const filtering = state.q.trim() !== '' || state.problems;
+    const flat = filtering || state.all;
+    const rows = flat ? flatRows(trail.entries) : storyRows(trail);
     if (!rows.length) {
       rows.push(el('li', { class: 'none' },
         filtering ? 'No steps match. Clear the search or filters to see the whole trail.' : 'No steps in this range.'));
     }
     els.timeline.replaceChildren(...rows);
+    els.timeline.dataset.view = flat ? 'flat' : 'story';
+    const journeys = trail.journeys.length;
     els.count.textContent = filtering
-      ? `${entries.length} of ${trail.total} entries match`
-      : state.all ? `${trail.total} entries` : `${entries.length} key steps of ${trail.total} entries`;
+      ? `${trail.entries.length} of ${trail.total} entries match`
+      : state.all ? `${trail.total} entries`
+      : `${journeys} ${journeys === 1 ? 'journey' : 'journeys'} · ${trail.total} entries`;
     els.all.hidden = filtering;
   }
 

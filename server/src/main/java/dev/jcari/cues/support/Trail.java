@@ -16,6 +16,7 @@ public record Trail(
         Instant to,
         Summary summary,
         ChainCheck chain,
+        List<JourneyAttempt> journeys,
         List<Entry> entries,
         int total) {
 

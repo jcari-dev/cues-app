@@ -1,0 +1,13 @@
+{
+  "journeys": [
+    {
+      "id": "cancel",
+      "name": "Cancel subscription",
+      "steps": [
+        { "tag": "cancel-subscription", "says": "Started cancelling" },
+        { "tag": "cancel-confirm", "says": "Confirmed the cancellation" },
+        { "server": "cancellation-saved", "says": "Cancellation saved" }
+      ]
+    }
+  ]
+}
