@@ -47,7 +47,7 @@ class JourneyApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("record-journey-1.txt")))
                 .andExpect(content().string(containsString("Cancel subscription: failed at step 3 of 4.")))
-                .andExpect(content().string(containsString("A failure was recorded: the server failed with error 500.")))
+                .andExpect(content().string(containsString("The customer's browser reported a failure: the server failed with error 500.")))
                 .andExpect(content().string(containsString("Intact. ")))
                 .andExpect(content().string(containsString("| Customer's browser | Clicked \"Submit\" (cancel-survey)")))
                 .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to cancel-confirm, request req_77")));

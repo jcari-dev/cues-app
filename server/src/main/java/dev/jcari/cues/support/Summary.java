@@ -74,7 +74,7 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         if (answer.isEmpty()) {
             return new Verdict("unclear", "Clicked " + action + ", but no server answer was recorded.",
                     "The click was recorded " + when(click.occurredAt(), zone)
-                            + ". The page may have closed first, or the request did not use fetch.");
+                            + ". The page may have closed first, or the request was a plain form post.");
         }
         Step response = answer.get();
         int status = response.status();
@@ -112,10 +112,15 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
             case "failed" -> {
                 JourneyAttempt.Failure failure = latest.failure();
                 String failedRequest = failure.requestId() != null ? " (request " + failure.requestId() + ")" : "";
-                yield new Verdict("fail", name + ": failed at step" + of + ".",
+                // A refusal (4xx) can be the customer's input as easily as a fault, so it is not painted as one.
+                boolean refused = failure.status() >= 400 && failure.status() < 500;
+                yield new Verdict(refused ? "unclear" : "fail", name + ": failed at step" + of + ".",
                         "The customer did try" + (latest.tries() > 1 ? " " + latest.tries() + " times" : "")
                                 + ", but " + failure.reason() + failedRequest + " " + when + ".");
             }
+            case "not-saved" -> new Verdict("unclear", name + ": accepted, but never saved.",
+                    lastBeat.says() + " " + when + " and the server accepted it" + request + ", but “"
+                            + latest.beats().get(latest.reached()).says() + "” was never recorded. Check the server side before deciding.");
             case "in-progress" -> new Verdict("unclear", name + ": in progress, step" + of + ".",
                     lastBeat.says() + " " + when + ". The customer may still be on it.");
             default -> new Verdict("unclear", name + ": stopped after step" + of + ".",

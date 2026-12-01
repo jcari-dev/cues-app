@@ -11,9 +11,11 @@ import java.util.Map;
  * Groups one account's timeline into attempts at each journey, using fixed rules:
  * <ul>
  *   <li>an attempt starts at the journey's first tag and only moves forward in order;</li>
- *   <li>it fails when a request it started never reaches the server or gets a 5xx answer;</li>
+ *   <li>it fails when a request it started never reaches the server or gets a 4xx or 5xx answer;</li>
  *   <li>clicking the failed step again reopens the same attempt and counts another try;</li>
- *   <li>it is abandoned after 30 quiet minutes or when the journey starts over.</li>
+ *   <li>it ends after 30 quiet minutes or when the journey starts over: as "not-saved" when the server
+ *   accepted the last request but the server step that should follow was never recorded, otherwise as
+ *   "abandoned".</li>
  * </ul>
  */
 final class JourneyMatcher {
@@ -36,14 +38,14 @@ final class JourneyMatcher {
             for (Journey journey : journeys) {
                 Attempt current = open.get(journey.id());
                 if (current != null && Duration.between(current.lastAt(), entry.at()).compareTo(ABANDON_AFTER) > 0) {
-                    current.close("abandoned", open);
+                    current.close(current.quietOutcome(), open);
                 }
                 Attempt active = open.get(journey.id());
                 List<Journey.Step> steps = journey.steps();
 
                 if (steps.getFirst().matches(entry)) {
                     if (active != null) {
-                        active.close("abandoned", open);
+                        active.close(active.quietOutcome(), open);
                     }
                     Attempt started = new Attempt(journey);
                     started.add(entry);
@@ -90,17 +92,19 @@ final class JourneyMatcher {
             }
         }
         for (Attempt attempt : List.copyOf(open.values())) {
-            attempt.outcome = Duration.between(attempt.lastAt(), now).compareTo(ABANDON_AFTER) > 0 ? "abandoned" : "in-progress";
+            attempt.outcome = Duration.between(attempt.lastAt(), now).compareTo(ABANDON_AFTER) > 0 ? attempt.quietOutcome() : "in-progress";
         }
         return attempts.stream().map(Attempt::toResult).toList();
     }
 
     static boolean isFailure(Trail.Entry entry) {
-        return "response".equals(entry.kind()) && entry.status() != null && (entry.status() == 0 || entry.status() >= 500);
+        return "response".equals(entry.kind()) && entry.status() != null && (entry.status() == 0 || entry.status() >= 400);
     }
 
     static String failureReason(int status) {
-        return status == 0 ? "the request never reached the server" : "the server failed with error " + status;
+        return status == 0 ? "the request never reached the server"
+                : status < 500 ? "the server refused it with error " + status
+                : "the server failed with error " + status;
     }
 
     private static Attempt lastOf(List<Attempt> attempts, Journey journey) {
@@ -131,6 +135,15 @@ final class JourneyMatcher {
 
         Instant lastAt() {
             return entries.getLast().at();
+        }
+
+        /** How an attempt that went quiet ended: the server accepted the last request but never recorded the result, or not. */
+        String quietOutcome() {
+            List<Journey.Step> steps = journey.steps();
+            String lastTag = steps.get(reached - 1).tag();
+            boolean accepted = lastTag != null && steps.get(reached).server() != null && entries.stream().anyMatch(entry ->
+                    "response".equals(entry.kind()) && lastTag.equals(entry.name()) && entry.status() != null && entry.status() > 0 && entry.status() < 400);
+            return accepted ? "not-saved" : "abandoned";
         }
 
         void close(String result, Map<String, Attempt> open) {

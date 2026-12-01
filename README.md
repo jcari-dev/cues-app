@@ -13,7 +13,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | Folder | What it is |
 | --- | --- |
 | `server` | Java 21 and Spring Boot service: ingest API, hash chain, Postgres storage, support view |
-| `script` | The browser script, plain JavaScript with no dependencies, about 3.5 KB gzipped |
+| `script` | The browser script, plain JavaScript with no dependencies, under 4 KB gzipped |
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `docs` | The wire protocol |
 | `site` | A static demo page that runs the real script against a simulated server. Serve the repository root and open `site/index.html`. |
@@ -73,7 +73,7 @@ Compute the `integrity` value from the script your server serves, and update it 
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
-Only elements with `data-cues` are recorded as clicks. A non-GET `fetch` that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step.
+Only elements with `data-cues` are recorded as clicks. A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Any such request counts, including one from a third-party script, so keep other POSTs away from the moment of a tagged click.
 
 ### Script options
 
@@ -125,7 +125,7 @@ A journey names the steps of a task, so support reads "Cancel subscription: stop
 }
 ```
 
-Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 5xx error, and it counts as stopped after 30 quiet minutes. A stopped journey names the step that never happened. The optional `events` map gives server events plain names on the timeline. Restart the server after changing the file.
+Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 4xx or 5xx error. After 30 quiet minutes it counts as stopped, or as "accepted, but never saved" when the server accepted the last request but the server event that should follow never arrived. A stopped journey names the step that was never recorded. The optional `events` map gives server events plain names on the timeline. Restart the server after changing the file.
 
 ## How the safeguards work
 
@@ -139,8 +139,8 @@ Each account's steps form a SHA-256 hash chain. The support view checks the chai
 
 ## Privacy rules
 
-- No input values, no keystrokes, no page content. Clicks record only the tag and the element's visible label.
-- Labels and paths are cleaned on the server: emails become `[email]`, runs of six or more digits become `[number]`, IDs in paths become `:id`, and query strings are dropped.
+- No input values and no keystrokes. Clicks record only the tag and the visible text of the tagged element, so keep personal details out of tagged buttons.
+- Labels and paths are cleaned on the server: emails become `[email]`, runs of six or more digits become `[number]`, path segments holding an email, a UUID or six or more digits become `:email`, `:id` or `:num`, and query strings are dropped.
 - Steps are deleted after `CUES_RETENTION_DAYS` (90 by default). The chain stays verifiable after pruning.
 - Every time a rep opens a trail, that access is recorded in the same trail.
 
@@ -149,7 +149,7 @@ The privacy tests plant real-looking emails, card-like numbers and query strings
 ## Limits
 
 - Tamper evidence catches edits made after the fact. It does not stop someone with full database access from rewriting an entire chain and its head. Anchoring chain heads outside the database is planned.
-- Only `fetch` is linked to clicks. `XMLHttpRequest` is not.
+- Plain HTML form posts are not linked to clicks, because the page unloads before the answer arrives.
 - Dates written in labels are masked as `[number]`.
 - Retention does not yet hold trails with an open dispute.
 

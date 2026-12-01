@@ -70,11 +70,14 @@ final class DisputeRecord {
         JourneyAttempt latest = trail.journeys().getLast();
         return switch (latest.outcome()) {
             case "completed" -> "Every step of \"" + latest.name() + "\" completed, and the company's server recorded the result.";
-            case "failed" -> "A failure was recorded: " + latest.failure().reason()
+            case "not-saved" -> "The server accepted \"" + latest.beats().get(latest.reached() - 1).says() + "\", but \""
+                    + latest.beats().get(latest.reached()).says() + "\" was never recorded by the company's server.";
+            case "failed" -> "The customer's browser reported a failure: " + latest.failure().reason()
                     + ". The customer's attempt at \"" + latest.name() + "\" did not go through because of it.";
             case "in-progress" -> "\"" + latest.name() + "\" was still in progress when this record was exported. Nothing had failed.";
-            default -> "No failure was recorded. The customer stopped before \""
-                    + latest.beats().get(Math.min(latest.reached(), latest.beats().size() - 1)).says() + "\".";
+            default -> "No failure was recorded. Nothing came after \"" + latest.beats().get(latest.reached() - 1).says()
+                    + "\", so \"" + latest.beats().get(latest.reached()).says() + "\" was never recorded. "
+                    + "Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.";
         };
     }
 

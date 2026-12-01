@@ -30,7 +30,7 @@
   }
 
   function isFailure(step) {
-    return step.kind === 'response' && (step.status === 0 || step.status >= 500);
+    return step.kind === 'response' && (step.status === 0 || step.status >= 400);
   }
 
   /**
@@ -114,7 +114,8 @@
   }
 
   function failureReason(step) {
-    return step.status === 0 ? 'the request never reached the server' : `the server failed with error ${step.status}`;
+    return step.status === 0 ? 'the request never reached the server'
+      : step.status < 500 ? `the server refused it with error ${step.status}` : `the server failed with error ${step.status}`;
   }
 
   function outcomeText(attempt) {
@@ -221,7 +222,7 @@
   // the journey's steps in order (done, failed or never reached), and plain browsing between
   // journeys collapses into a single line of pages.
 
-  const OUTCOME_LABEL = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'in-progress': 'In progress' };
+  const OUTCOME_LABEL = { completed: 'Completed', failed: 'Failed', 'not-saved': 'Not saved', abandoned: 'Stopped', 'in-progress': 'In progress' };
 
   function segmentsFor(indexes) {
     const segments = [];
@@ -429,10 +430,11 @@
     const name = latest.journey.name;
     if (latest.outcome === 'completed') return `Every step of "${name}" completed, and the company's server recorded the result.`;
     if (latest.outcome === 'failed') {
-      return `A failure was recorded: ${failureReason(latest.failure)}. The customer's attempt at "${name}" did not go through because of it.`;
+      return `The customer's browser reported a failure: ${failureReason(latest.failure)}. The customer's attempt at "${name}" did not go through because of it.`;
     }
     if (latest.outcome === 'in-progress') return `"${name}" was still in progress when this record was exported. Nothing had failed.`;
-    return `No failure was recorded. The customer stopped before "${latest.journey.steps[latest.reached].says}".`;
+    return `No failure was recorded. Nothing came after "${latest.journey.steps[latest.reached - 1].says}", so "${latest.journey.steps[latest.reached].says}" was never recorded. `
+      + 'Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.';
   }
 
   function eventLabel(name) {

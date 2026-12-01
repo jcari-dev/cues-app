@@ -126,6 +126,32 @@ class JourneyMatcherTest {
     }
 
     @Test
+    void anAcceptedRequestWhoseResultWasNeverRecordedIsNotBlamedOnTheCustomer() {
+        click("cancel-subscription", 0);
+        click("cancel-confirm", 5);
+        response("cancel-confirm", 200, "req_ok", 6);
+
+        JourneyAttempt attempt = match(31 * 60).getFirst();
+
+        assertEquals("not-saved", attempt.outcome());
+        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), List.of(attempt));
+        assertEquals("Cancel subscription: accepted, but never saved.", summary.title());
+    }
+
+    @Test
+    void aRefusedRequestFailsTheStep() {
+        click("cancel-subscription", 0);
+        click("cancel-confirm", 5);
+        response("cancel-confirm", 409, "req_no", 6);
+
+        JourneyAttempt attempt = match(60).getFirst();
+
+        assertEquals("failed", attempt.outcome());
+        assertEquals("the server refused it with error 409", attempt.failure().reason());
+        assertEquals("unclear", Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), List.of(attempt)).tone());
+    }
+
+    @Test
     void gapsInsideAnAttemptAreCounted() {
         click("cancel-subscription", 0);
         entries.add(new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(),

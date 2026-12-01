@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * One try at a journey, as the support view shows it.
  *
- * @param outcome {@code completed}, {@code failed}, {@code abandoned} or {@code in-progress}
+ * @param outcome {@code completed}, {@code failed}, {@code not-saved}, {@code abandoned} or {@code in-progress}
  * @param reached how many of the journey's steps happened, in order
  * @param tries how many times the customer clicked the step the attempt is on
  * @param requestId the last request id seen in the attempt, if any

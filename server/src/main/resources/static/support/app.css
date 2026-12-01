@@ -176,6 +176,7 @@ a.button { display: inline-flex; align-items: center; }
 .story { margin: 10px 16px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
 .story[data-outcome="completed"] { border-left-color: var(--ok); }
 .story[data-outcome="failed"] { border-left-color: var(--danger); }
+.story[data-outcome="not-saved"] { border-left-color: var(--warn); }
 .story[data-outcome="abandoned"] { border-left-color: var(--warn); }
 .story[data-outcome="in-progress"] { border-left-color: var(--info); }
 .story-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--border); }
@@ -184,6 +185,7 @@ a.button { display: inline-flex; align-items: center; }
 .outcome { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; }
 .outcome[data-outcome="completed"] { color: var(--ok); background: var(--ok-soft); }
 .outcome[data-outcome="failed"] { color: var(--danger); background: var(--danger-soft); }
+.outcome[data-outcome="not-saved"] { color: var(--warn); background: var(--warn-soft); }
 .outcome[data-outcome="abandoned"] { color: var(--warn); background: var(--warn-soft); }
 .outcome[data-outcome="in-progress"] { color: var(--info); background: var(--info-soft); }
 .beats { list-style: none; margin: 0; padding: 4px 14px 8px; }

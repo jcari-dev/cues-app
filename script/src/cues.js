@@ -230,18 +230,44 @@
       return tag;
     }
 
+    function answered(tag, status, req) {
+      recorder.push({ kind: 'response', name: tag, status: status, req: req || undefined }, status === 0 || status >= 400);
+    }
+
     if (nativeFetch) {
       global.fetch = function (input, init) {
         var tag = takeAction(input, init);
         var request = nativeFetch(input, init);
         if (tag) {
-          request.then(function (r) {
-            recorder.push({ kind: 'response', name: tag, status: r.status, req: r.headers.get('x-request-id') || undefined }, r.status >= 400);
-          }, function () {
-            recorder.push({ kind: 'response', name: tag, status: 0 }, true);
-          });
+          request.then(function (r) { answered(tag, r.status, r.headers.get('x-request-id')); },
+            function (e) { if (!e || e.name !== 'AbortError') answered(tag, 0); });
         }
         return request;
+      };
+    }
+
+    // Apps that send with XMLHttpRequest (axios, jQuery) are linked the same way.
+    var xhr = global.XMLHttpRequest && global.XMLHttpRequest.prototype;
+    if (xhr) {
+      var open = xhr.open;
+      var send = xhr.send;
+      xhr.open = function (method, url) {
+        this.cuesRequest = { method: method, url: String(url) };
+        return open.apply(this, arguments);
+      };
+      xhr.send = function () {
+        var request = this;
+        var tag = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
+        if (tag) {
+          // Once per send, so a reused request object never answers for an earlier click; a request
+          // the app cancelled says nothing about the server.
+          var aborted = false;
+          request.addEventListener('abort', function () { aborted = true; }, { once: true });
+          request.addEventListener('loadend', function () {
+            if (!aborted) answered(tag, request.status, request.getResponseHeader('x-request-id'));
+          }, { once: true });
+        }
+        return send.apply(request, arguments);
       };
     }
 

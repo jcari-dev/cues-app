@@ -132,7 +132,7 @@
   // Story view: each journey attempt is one block listing the journey's steps in order, page
   // views between journeys fold into one line, and anything else keeps its own row.
 
-  const OUTCOMES = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'in-progress': 'In progress' };
+  const OUTCOMES = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'not-saved': 'Not saved', 'in-progress': 'In progress' };
 
   function laterText(ms) {
     const minutes = Math.round(ms / 60000);
@@ -185,7 +185,7 @@
     const notes = [];
     if (!beat.server && beat.tries > 1) notes.push(`Tried ${beat.tries} times`);
     if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
-    if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
+    if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : beat.server ? 'Never recorded' : 'Never happened');
     const failure = beat.state === 'failed' && attempt.failure
       ? el('span', { class: 'beat-error' },
         capitalize(attempt.failure.reason) + (attempt.failure.requestId ? ` · ${attempt.failure.requestId}` : ''))
