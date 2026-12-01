@@ -1,9 +1,12 @@
 package dev.jcari.cues.support;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,6 +42,15 @@ class JourneyApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.journeys[0].seqs.length()").value(4))
                 .andExpect(jsonPath("$.summary.tone").value("fail"))
                 .andExpect(jsonPath("$.summary.title").value("Cancel subscription: failed at step 3 of 4."));
+
+        mvc.perform(get("/api/support/accounts/" + account + "/record").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("record-journey-1.txt")))
+                .andExpect(content().string(containsString("Cancel subscription: failed at step 3 of 4.")))
+                .andExpect(content().string(containsString("A failure was recorded: the server failed with error 500.")))
+                .andExpect(content().string(containsString("Intact. ")))
+                .andExpect(content().string(containsString("| Customer's browser | Clicked \"Submit\" (cancel-survey)")))
+                .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to cancel-confirm, request req_77")));
     }
 
     @Test

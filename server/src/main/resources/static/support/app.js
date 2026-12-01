@@ -5,7 +5,7 @@
   const els = Object.fromEntries([
     'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
-    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'toast'
+    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast'
   ].map((id) => [id, document.getElementById(id)]));
 
   const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
@@ -300,6 +300,7 @@
     const params = new URLSearchParams({ tz: zone });
     if (state.from) params.set('from', state.from);
     if (state.to) params.set('to', state.to);
+    els.record.href = `/api/support/accounts/${encodeURIComponent(state.account)}/record?${params}`;
     if (state.q.trim()) params.set('q', state.q.trim());
     if (state.problems) params.set('problems', 'true');
     const current = ++requestId;

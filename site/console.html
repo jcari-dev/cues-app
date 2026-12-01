@@ -43,7 +43,7 @@
         </div>
         <div class="head-actions">
           <button id="copy" class="button" type="button">Copy for ticket</button>
-          <button id="export" class="button button-primary" type="button">Download evidence pack</button>
+          <button id="export" class="button button-primary" type="button" title="Every step, failures included, with the seal check. Neutral, for either side of a dispute.">Download record</button>
         </div>
       </div>
 
@@ -82,18 +82,6 @@
             </div>
           </section>
 
-          <section class="panel" aria-labelledby="receipt-title">
-            <div class="panel-head"><h2 id="receipt-title">Check a customer receipt</h2></div>
-            <form id="receipt-form" class="panel-body receipt" autocomplete="off">
-              <p class="meta small">Customers get a receipt code when a journey finishes. Paste it to prove the record still matches their copy.</p>
-              <div class="receipt-row">
-                <label class="visually-hidden" for="receipt-input">Receipt code</label>
-                <input id="receipt-input" type="text" maxlength="20" placeholder="R-XXXX-XXXX">
-                <button class="button" type="submit">Check</button>
-              </div>
-              <p id="receipt-result" class="receipt-result" role="status" hidden></p>
-            </form>
-          </section>
         </aside>
       </div>
     </main>

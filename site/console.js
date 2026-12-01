@@ -1,7 +1,7 @@
 'use strict';
 
 // Preview of the full support console over sample data. The journey matcher, the verdict rules,
-// the SHA-256 seal and the receipt check here are the same ideas the server would run.
+// the SHA-256 seal and the record export here are the same ideas the server would run.
 (function () {
   const data = window.cuesSample;
   const NOW = Date.parse('2026-11-30T20:00:00');
@@ -68,7 +68,6 @@
           active.reached += 1;
           active.indexes.push(index);
           if (active.reached === journey.steps.length) {
-            active.completedIndex = index;
             close(active, 'completed');
           }
           continue;
@@ -168,7 +167,7 @@
     };
   }
 
-  // Seal and receipts
+  // Seal
 
   async function sha256(text) {
     const digest = await crypto.subtle.digest('SHA-256', encoder.encode(text));
@@ -187,15 +186,6 @@
     return hashes;
   }
 
-  function receiptCode(hash) {
-    return `R-${hash.slice(0, 4)}-${hash.slice(4, 8)}`.toUpperCase();
-  }
-
-  function receiptFor(attempt) {
-    if (attempt.outcome !== 'completed' || !state.hashes.length) return null;
-    return receiptCode(state.hashes[attempt.completedIndex]);
-  }
-
   // Rendering
 
   function renderJourneys() {
@@ -205,7 +195,6 @@
         const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
         return el('i', { 'data-state': failedHere ? 'failed' : i < attempt.reached ? 'done' : null });
       });
-      const receipt = receiptFor(attempt);
       const card = el('button', {
         class: 'journey', type: 'button', 'data-outcome': attempt.outcome,
         'aria-pressed': String(state.selected === attempt)
@@ -216,8 +205,7 @@
         el('div', { class: 'progress', 'aria-label': `${attempt.reached} of ${total} steps` }, bars),
         el('p', { class: 'journey-outcome' }, outcomeText(attempt)),
         el('div', { class: 'journey-foot' },
-          attempt.failure ? el('span', null, capitalize(failureReason(attempt.failure))) : el('span', null, attempt.req ? el('code', null, attempt.req) : ''),
-          receipt ? el('span', { class: 'receipt-tag' }, receipt) : null));
+          attempt.failure ? el('span', null, capitalize(failureReason(attempt.failure))) : el('span', null, attempt.req ? el('code', null, attempt.req) : '')));
       card.addEventListener('click', () => {
         state.selected = state.selected === attempt ? null : attempt;
         renderJourneys();
@@ -288,8 +276,6 @@
 
   function storyBlock(attempt) {
     const steps = attempt.indexes.map((i) => state.steps[i]);
-    const total = attempt.journey.steps.length;
-    const receipt = receiptFor(attempt);
     const beats = [];
     attempt.journey.steps.forEach((journeyStep, i) => {
       const hits = steps.filter((step) => stepMatches(journeyStep, step));
@@ -302,7 +288,6 @@
       if (!reached) notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
       const extra = [];
       if (journeyStep.server && reached) extra.push(el('span', { class: 'badge badge-server' }, 'Server record'));
-      if (receipt && i === total - 1) extra.push(el('span', { class: 'receipt-tag' }, `Receipt ${receipt}`));
       if (failedHere) {
         extra.push(el('span', { class: 'beat-error' },
           capitalize(failureReason(attempt.failure)) + (attempt.failure.req ? ` · ${attempt.failure.req}` : '')));
@@ -406,10 +391,6 @@
     $('verdict-detail').textContent = state.verdict.detail;
     $('seal').textContent = `Intact: ${state.steps.length} steps, unchanged since they were recorded`;
 
-    const completed = state.attempts.slice().reverse().find((a) => a.outcome === 'completed');
-    $('receipt-input').value = completed ? receiptFor(completed) : '';
-    $('receipt-result').hidden = true;
-
     renderRail();
     renderJourneys();
     renderTimeline();
@@ -436,42 +417,67 @@
     }
   });
 
+  // The same neutral record the server's "Download record" button gives: every step, failures
+  // included, worded the same way whichever side it favors.
+  const fullFormat = new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'
+  });
+
+  function meaning() {
+    const latest = state.attempts[state.attempts.length - 1];
+    if (!latest) return null;
+    const name = latest.journey.name;
+    if (latest.outcome === 'completed') return `Every step of "${name}" completed, and the company's server recorded the result.`;
+    if (latest.outcome === 'failed') {
+      return `A failure was recorded: ${failureReason(latest.failure)}. The customer's attempt at "${name}" did not go through because of it.`;
+    }
+    if (latest.outcome === 'in-progress') return `"${name}" was still in progress when this record was exported. Nothing had failed.`;
+    return `No failure was recorded. The customer stopped before "${latest.journey.steps[latest.reached].says}".`;
+  }
+
+  function eventLabel(name) {
+    const journeyStep = Object.values(data.journeys).flatMap((j) => j.steps).find((s) => s.server === name);
+    return (data.events && data.events[name]) || (journeyStep && journeyStep.says) || `Recorded ${name}`;
+  }
+
+  function answer(status) {
+    if (!status) return 'No answer reached the browser';
+    return status >= 500 ? `Server failed with error ${status}`
+      : status >= 400 ? `Server refused it with ${status}` : `Server accepted it with ${status}`;
+  }
+
+  function recordLine(step) {
+    const who = step.source === 'server' ? 'Company server' : "Customer's browser";
+    const request = step.req ? `, request ${step.req}` : '';
+    const what = step.kind === 'view' ? `Opened ${step.name}`
+      : step.kind === 'click' ? `Clicked "${step.label || step.name}" (${step.name})`
+      : step.kind === 'event' ? `${eventLabel(step.name)} (${step.name})${request}`
+      : `${answer(step.status)} to ${step.name}${request}`;
+    return `${fullFormat.format(new Date(step.at))} | ${who} | ${what}`;
+  }
+
+  function recordText() {
+    const lines = ['ACTIVITY RECORD', `Account: ${state.account}`, `Exported: ${fullFormat.format(new Date())} by Dana, Support`, '',
+      'SUMMARY', state.verdict.title, state.verdict.detail];
+    const means = meaning();
+    if (means) lines.push('', 'WHAT THIS SHOWS', means);
+    lines.push('', 'SEAL', `Intact. ${state.steps.length} steps checked when this record was exported; none was changed, removed or reordered.`,
+      '', 'TIMELINE', ...state.steps.map(recordLine), '', 'ABOUT THIS RECORD',
+      "Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
+      + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
+      + 'Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. '
+      + 'Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.');
+    return lines.join('\n') + '\n';
+  }
+
   $('export').addEventListener('click', () => {
-    const pack = {
-      format: 'cues-evidence-1',
-      account: state.account,
-      generatedAt: new Date().toISOString(),
-      summary: ticketText(),
-      journeys: state.attempts.map((a) => ({
-        journey: a.journey.name, outcome: a.outcome, reachedStep: a.reached, totalSteps: a.journey.steps.length,
-        startedAt: a.startedAt, endedAt: a.endedAt, requestId: a.req, receipt: receiptFor(a)
-      })),
-      steps: state.steps.map((step, i) => ({ seq: i + 1, ...step, source: step.source || 'browser', hash: state.hashes[i] })),
-      seal: { method: 'SHA-256 chain', head: state.hashes[state.hashes.length - 1], intact: true }
-    };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }));
-    const link = el('a', { href: url, download: `cues-evidence-${state.account}.json` });
+    const url = URL.createObjectURL(new Blob([recordText()], { type: 'text/plain' }));
+    const link = el('a', { href: url, download: `record-${state.account}.txt` });
     document.body.append(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    toast('Evidence pack downloaded');
-  });
-
-  $('receipt-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const code = $('receipt-input').value.trim().toUpperCase();
-    const index = state.hashes.findIndex((hash) => receiptCode(hash) === code);
-    const result = $('receipt-result');
-    if (index >= 0) {
-      const step = state.steps[index];
-      result.dataset.tone = 'ok';
-      result.textContent = `✓ Matches step ${index + 1}, ${shortFormat.format(new Date(step.at))}. The record is unchanged since the customer got this receipt.`;
-    } else {
-      result.dataset.tone = 'fail';
-      result.textContent = '✗ No step in this record matches. Either the code is mistyped or the record was changed.';
-    }
-    result.hidden = false;
+    toast('Record downloaded');
   });
 
   $('show-all').addEventListener('click', () => {
