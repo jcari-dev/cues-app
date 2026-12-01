@@ -1,0 +1,222 @@
+package dev.jcari.cues.ledger;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class LedgerRepository {
+
+    /** Advisory lock id for the retention job, the bytes of "cues-ret". */
+    private static final long RETENTION_LOCK_KEY = 0x637565732d726574L;
+
+    private static final String STEP_COLUMNS = "account, seq, uid, source, kind, name, label, visit, visit_n, "
+            + "status, request_id, detail, client_time, received_at, prev_hash, hash";
+
+    private static final RowMapper<Step> STEP = LedgerRepository::mapStep;
+    private static final RowMapper<Head> HEAD = (rs, row) -> new Head(
+            rs.getLong("seq"), rs.getBytes("hash"), rs.getLong("pruned_seq"), rs.getBytes("pruned_hash"));
+
+    private final JdbcClient jdbc;
+
+    LedgerRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** Returns the account's chain head, creating it if needed, and locks it until the transaction ends. */
+    /**
+     * Takes the retention lock for the current transaction, or returns false if another server
+     * already holds it. Postgres releases it when the transaction ends.
+     */
+    boolean tryRetentionLock() {
+        return jdbc.sql("select pg_try_advisory_xact_lock(:key)")
+                .param("key", RETENTION_LOCK_KEY)
+                .query(Boolean.class)
+                .single();
+    }
+
+    Head lockHead(String account) {
+        jdbc.sql("""
+                insert into chain_heads (account, seq, hash, pruned_seq, pruned_hash)
+                values (:account, 0, :genesis, 0, :genesis)
+                on conflict (account) do nothing
+                """)
+                .param("account", account)
+                .param("genesis", HashChain.GENESIS)
+                .update();
+        return jdbc.sql("select seq, hash, pruned_seq, pruned_hash from chain_heads where account = :account for update")
+                .param("account", account)
+                .query(HEAD)
+                .single();
+    }
+
+    Optional<Head> head(String account) {
+        return jdbc.sql("select seq, hash, pruned_seq, pruned_hash from chain_heads where account = :account")
+                .param("account", account)
+                .query(HEAD)
+                .optional();
+    }
+
+    Set<String> knownUids(String account, Collection<String> uids) {
+        if (uids.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(jdbc.sql("select uid from steps where account = :account and uid in (:uids)")
+                .param("account", account)
+                .param("uids", uids)
+                .query(String.class)
+                .list());
+    }
+
+    void insert(Step step) {
+        jdbc.sql("insert into steps (" + STEP_COLUMNS + ") values (:account, :seq, :uid, :source, :kind, :name, "
+                        + ":label, :visit, :visitN, :status, :requestId, :detail, :clientTime, :receivedAt, "
+                        + ":prevHash, :hash)")
+                .param("account", step.account())
+                .param("seq", step.seq())
+                .param("uid", step.uid())
+                .param("source", step.source().dbValue())
+                .param("kind", step.kind().dbValue())
+                .param("name", step.name())
+                .param("label", step.label())
+                .param("visit", step.visit())
+                .param("visitN", step.visitN())
+                .param("status", step.status())
+                .param("requestId", step.requestId())
+                .param("detail", step.detail())
+                .param("clientTime", timestamp(step.clientTime()))
+                .param("receivedAt", timestamp(step.receivedAt()))
+                .param("prevHash", step.prevHash())
+                .param("hash", step.hash())
+                .update();
+    }
+
+    void moveHead(String account, long seq, byte[] hash) {
+        jdbc.sql("update chain_heads set seq = :seq, hash = :hash where account = :account")
+                .param("account", account)
+                .param("seq", seq)
+                .param("hash", hash)
+                .update();
+    }
+
+    List<Step> allSteps(String account) {
+        return jdbc.sql("select " + STEP_COLUMNS + " from steps where account = :account order by seq")
+                .param("account", account)
+                .query(STEP)
+                .list();
+    }
+
+    List<Step> steps(String account, Instant from, Instant to) {
+        return jdbc.sql("select " + STEP_COLUMNS + " from steps where account = :account "
+                        + "and received_at >= :from and received_at < :to order by seq")
+                .param("account", account)
+                .param("from", timestamp(from))
+                .param("to", timestamp(to))
+                .query(STEP)
+                .list();
+    }
+
+    /** Sequence numbers of steps whose name or label contains {@code text}, ignoring case. */
+    Set<Long> search(String account, Instant from, Instant to, String text) {
+        return new HashSet<>(jdbc.sql("""
+                        select seq from steps
+                        where account = :account and received_at >= :from and received_at < :to
+                          and (name || ' ' || coalesce(label, '')) ilike :pattern
+                        """)
+                .param("account", account)
+                .param("from", timestamp(from))
+                .param("to", timestamp(to))
+                .param("pattern", "%" + escapeLike(text) + "%")
+                .query(Long.class)
+                .list());
+    }
+
+    Optional<Instant> lastAccess(String account, String rep) {
+        return jdbc.sql("select max(received_at) from steps where account = :account and kind = 'access' and name = :rep")
+                .param("account", account)
+                .param("rep", rep)
+                .query((rs, row) -> Optional.ofNullable(instant(rs, 1)))
+                .single();
+    }
+
+    /** Accounts whose oldest steps are older than {@code cutoff}. */
+    List<String> accountsWithStepsBefore(Instant cutoff) {
+        return jdbc.sql("select distinct account from steps where received_at < :cutoff")
+                .param("cutoff", timestamp(cutoff))
+                .query(String.class)
+                .list();
+    }
+
+    /** The newest step older than {@code cutoff}. Steps are appended in time order, so all before it are older too. */
+    Optional<Step> lastStepBefore(String account, Instant cutoff) {
+        return jdbc.sql("select " + STEP_COLUMNS + " from steps where account = :account and received_at < :cutoff "
+                        + "order by seq desc limit 1")
+                .param("account", account)
+                .param("cutoff", timestamp(cutoff))
+                .query(STEP)
+                .optional();
+    }
+
+    void prune(String account, long throughSeq, byte[] hash) {
+        jdbc.sql("delete from steps where account = :account and seq <= :seq")
+                .param("account", account)
+                .param("seq", throughSeq)
+                .update();
+        jdbc.sql("update chain_heads set pruned_seq = :seq, pruned_hash = :hash where account = :account")
+                .param("account", account)
+                .param("seq", throughSeq)
+                .param("hash", hash)
+                .update();
+    }
+
+    private static Step mapStep(ResultSet rs, int row) throws SQLException {
+        return new Step(
+                rs.getString("account"),
+                rs.getLong("seq"),
+                rs.getString("uid"),
+                Source.fromDb(rs.getString("source")),
+                Kind.fromDb(rs.getString("kind")),
+                rs.getString("name"),
+                rs.getString("label"),
+                rs.getString("visit"),
+                rs.getObject("visit_n", Integer.class),
+                rs.getObject("status", Integer.class),
+                rs.getString("request_id"),
+                rs.getString("detail"),
+                instant(rs, "client_time"),
+                instant(rs, "received_at"),
+                rs.getBytes("prev_hash"),
+                rs.getBytes("hash"));
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static Instant instant(ResultSet rs, int column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
+
+    private static OffsetDateTime timestamp(Instant instant) {
+        return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+    }
+
+    private static String escapeLike(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    record Head(long seq, byte[] hash, long prunedSeq, byte[] prunedHash) {
+    }
+}

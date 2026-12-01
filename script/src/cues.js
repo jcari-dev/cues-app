@@ -1,0 +1,279 @@
+/*! cues v1.0.0 | Apache-2.0 | https://github.com/jcari-dev/cues */
+(function (global) {
+  'use strict';
+
+  var VERSION = '1.0.0';
+  var FLUSH_MS = 5000;
+  var MAX_BATCH = 50;
+  var MAX_QUEUE = 500;
+  var ACTION_WINDOW_MS = 2000;
+  var RETRY_MS = [2000, 4000, 8000];
+  var MIN_DIGITS = 6;
+  var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  var CONTROL = /[\u0000-\u001f\u007f]/g;
+
+  function countDigits(text) {
+    var digits = text.match(/\d/g);
+    return digits ? digits.length : 0;
+  }
+
+  function truncate(text, max) {
+    var chars = Array.from(text);
+    return chars.length > max ? chars.slice(0, max).join('').trim() : text;
+  }
+
+  /** Keeps only the path and masks segments that look personal. Mirrors the server's Sanitizer. */
+  function cleanPath(raw) {
+    var path = String(raw == null ? '' : raw).replace(CONTROL, '').split(/[?#]/)[0];
+    var out = path.split('/').filter(function (segment) {
+      return segment.trim() !== '';
+    }).map(function (segment) {
+      var lower = segment.trim().toLowerCase();
+      if (lower.indexOf('@') >= 0 || lower.indexOf('%40') >= 0) return ':email';
+      if (UUID.test(segment)) return ':id';
+      if (countDigits(segment) >= MIN_DIGITS) return ':num';
+      return segment.trim();
+    });
+    return out.length ? truncate('/' + out.join('/'), 200) : '/';
+  }
+
+  /** Cleans button text: no emails, no long numbers, at most 80 characters. */
+  function cleanLabel(raw) {
+    if (raw == null) return undefined;
+    var text = String(raw).replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/[^\s@]+@[^\s@]+/g, '[email]')
+      .replace(/\d[\d .-]*\d/g, function (run) {
+        return countDigits(run) >= MIN_DIGITS ? '[number]' : run;
+      });
+    text = truncate(text, 80);
+    return text === '' ? undefined : text;
+  }
+
+  function randomId(length) {
+    var alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    var bytes = new Uint8Array(length);
+    global.crypto.getRandomValues(bytes);
+    var id = '';
+    for (var i = 0; i < length; i++) id += alphabet[bytes[i] % alphabet.length];
+    return id;
+  }
+
+  /**
+   * Numbers steps, batches them and sends them with retries. Has no DOM dependencies so it can be
+   * tested on its own.
+   *
+   * options.transport: { post(url, body) -> Promise<status>, beacon(url, body) -> boolean }
+   */
+  function createRecorder(options) {
+    var endpoint = options.endpoint;
+    var transport = options.transport;
+    var now = options.now || Date.now;
+    var setTimer = options.setTimer || setTimeout;
+    var clearTimer = options.clearTimer || clearTimeout;
+    var log = options.log || function () {};
+    var token = options.token;
+    var visit = options.visit;
+    var n = 0;
+    var queue = [];
+    var timer = null;
+    var attempt = 0;
+    var sending = false;
+    var stopped = false;
+
+    function schedule(delay) {
+      if (timer === null) timer = setTimer(function () { timer = null; flush(); }, delay);
+    }
+
+    function push(step, urgent) {
+      n += 1;
+      step.n = n;
+      step.id = randomId(10);
+      step.t = now();
+      queue.push(step);
+      if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
+      log('step', step);
+      if (urgent) flush(); else schedule(FLUSH_MS);
+    }
+
+    function body(steps) {
+      return JSON.stringify({ v: 1, token: token, visit: visit, steps: steps });
+    }
+
+    function flush(useBeacon) {
+      if (timer !== null) { clearTimer(timer); timer = null; }
+      if (stopped || !token || !queue.length) return;
+      if (useBeacon) {
+        while (queue.length && transport.beacon(endpoint, body(queue.slice(0, MAX_BATCH)))) {
+          queue.splice(0, MAX_BATCH);
+        }
+        return;
+      }
+      if (sending) return;
+      var batch = queue.slice(0, MAX_BATCH);
+      sending = true;
+      transport.post(endpoint, body(batch)).then(function (status) {
+        sending = false;
+        handle(status, batch.length);
+      });
+    }
+
+    function handle(status, count) {
+      if (status === 401) {
+        stopped = true;
+        log('The token was refused or expired. Put a fresh token on the page, then call cues.setToken(token).');
+        return;
+      }
+      if (status === 403) {
+        stopped = true;
+        log('This site is not allowed. Add its origin to CUES_ALLOWED_ORIGINS on the Cues server.');
+        return;
+      }
+      if (status === 0 || status === 429 || status >= 500) {
+        if (attempt < RETRY_MS.length) {
+          schedule(RETRY_MS[attempt]);
+          attempt += 1;
+          return;
+        }
+        log('The Cues server is unreachable. Dropped ' + count + ' steps; they will show as a gap.');
+      } else if (status >= 400) {
+        log('The Cues server refused a batch (' + status + '). Check the console for invalid tags.');
+      }
+      attempt = 0;
+      queue.splice(0, count);
+      if (queue.length) schedule(FLUSH_MS);
+    }
+
+    return {
+      push: push,
+      flush: flush,
+      setToken: function (next) {
+        token = next;
+        stopped = false;
+        attempt = 0;
+        schedule(0);
+      },
+      pending: function () { return queue.length; }
+    };
+  }
+
+  function install() {
+    var script = global.document.currentScript;
+    var data = (script && script.dataset) || {};
+    var debug = 'debug' in data;
+    var log = debug ? function () { global.console.debug.apply(global.console, ['[cues]'].concat([].slice.call(arguments))); } : function () {};
+    var api = { version: VERSION, track: function () {}, setToken: function () {}, flush: function () {} };
+    global.cues = api;
+
+    if (!data.api) {
+      global.console.warn('[cues] Add data-api="https://your-cues-server" to the script tag.');
+      return;
+    }
+    var nav = global.navigator;
+    if (data.respectDnt !== 'false' && (nav.globalPrivacyControl === true || nav.doNotTrack === '1')) {
+      log('The browser asks not to be tracked, so Cues records nothing.');
+      return;
+    }
+
+    var endpoint = data.api.replace(/\/+$/, '') + '/v1/steps';
+    var nativeFetch = global.fetch ? global.fetch.bind(global) : null;
+    var recorder = createRecorder({
+      endpoint: endpoint,
+      token: data.token,
+      visit: randomId(16),
+      log: log,
+      transport: {
+        post: function (url, payload) {
+          if (!nativeFetch) return Promise.resolve(0);
+          return nativeFetch(url, {
+            method: 'POST',
+            body: payload,
+            headers: { 'Content-Type': 'text/plain' },
+            credentials: 'omit',
+            keepalive: payload.length < 60000
+          }).then(function (r) { return r.status; }, function () { return 0; });
+        },
+        beacon: function (url, payload) {
+          return !!(nav.sendBeacon && nav.sendBeacon(url, new Blob([payload], { type: 'text/plain' })));
+        }
+      }
+    });
+
+    var lastPath = null;
+    function view() {
+      var path = cleanPath(global.location.pathname);
+      if (path === lastPath) return;
+      lastPath = path;
+      recorder.push({ kind: 'view', name: path });
+    }
+
+    var lastAction = null;
+    function action(tag, label) {
+      if (!TAG.test(tag)) {
+        log('Ignored tag "' + tag + '": use lowercase letters, digits, ".", "_" or "-".');
+        return;
+      }
+      lastAction = { tag: tag, at: Date.now() };
+      recorder.push({ kind: 'click', name: tag, label: cleanLabel(label) });
+    }
+
+    /** A request started within 2 seconds of a tagged click, that changes data, belongs to that click. */
+    function takeAction(input, init) {
+      if (!lastAction || Date.now() - lastAction.at > ACTION_WINDOW_MS) return null;
+      var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      if (method === 'GET' || method === 'HEAD') return null;
+      var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+      if (url.indexOf(endpoint) === 0) return null;
+      var tag = lastAction.tag;
+      lastAction = null;
+      return tag;
+    }
+
+    if (nativeFetch) {
+      global.fetch = function (input, init) {
+        var tag = takeAction(input, init);
+        var request = nativeFetch(input, init);
+        if (tag) {
+          request.then(function (r) {
+            recorder.push({ kind: 'response', name: tag, status: r.status, req: r.headers.get('x-request-id') || undefined }, r.status >= 400);
+          }, function () {
+            recorder.push({ kind: 'response', name: tag, status: 0 }, true);
+          });
+        }
+        return request;
+      };
+    }
+
+    global.document.addEventListener('click', function (event) {
+      var target = event.target && event.target.closest && event.target.closest('[data-cues]');
+      if (!target) return;
+      action(String(target.getAttribute('data-cues')).toLowerCase(),
+        target.getAttribute('aria-label') || target.innerText || target.value);
+    }, true);
+
+    ['pushState', 'replaceState'].forEach(function (method) {
+      var original = global.history[method];
+      global.history[method] = function () {
+        var result = original.apply(this, arguments);
+        view();
+        return result;
+      };
+    });
+    global.addEventListener('popstate', view);
+    global.addEventListener('pagehide', function () { recorder.flush(true); });
+    global.document.addEventListener('visibilitychange', function () {
+      if (global.document.visibilityState === 'hidden') recorder.flush(true);
+    });
+
+    api.track = action;
+    api.setToken = recorder.setToken;
+    api.flush = function () { recorder.flush(); };
+    view();
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = { VERSION: VERSION, cleanPath: cleanPath, cleanLabel: cleanLabel, createRecorder: createRecorder };
+  } else if (global.document) {
+    install();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

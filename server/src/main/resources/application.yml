@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: cues
+  datasource:
+    url: ${CUES_DB_URL:jdbc:postgresql://localhost:5432/cues}
+    username: ${CUES_DB_USER:cues}
+    password: ${CUES_DB_PASSWORD:}
+  main:
+    banner-mode: off
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+
+cues:
+  signing-secret: ${CUES_SIGNING_SECRET:}
+  server-key: ${CUES_SERVER_KEY:}
+  allowed-origins: ${CUES_ALLOWED_ORIGINS:}
+  retention-days: ${CUES_RETENTION_DAYS:90}
+  demo: ${CUES_DEMO:false}
+  admin:
+    username: ${CUES_ADMIN_USER:admin}
+    password: ${CUES_ADMIN_PASSWORD:}
+  reps: ${CUES_REPS:}

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cues Support Console</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="./">
+        <span class="mark" aria-hidden="true"></span>
+        <span class="brand-name">Cues</span>
+      </a>
+      <span class="divider" aria-hidden="true"></span>
+      <span class="product">Support Console</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="toolbar" aria-label="Find a trail">
+      <form id="lookup" class="lookup" autocomplete="off">
+        <label class="field field-account">
+          <span class="field-label">Account ID</span>
+          <input id="account" name="account" type="text" required maxlength="64" placeholder="Enter an account ID">
+        </label>
+        <label class="field">
+          <span class="field-label">From</span>
+          <input id="from" name="from" type="date">
+        </label>
+        <label class="field">
+          <span class="field-label">To</span>
+          <input id="to" name="to" type="date">
+        </label>
+        <button id="submit" class="button button-primary" type="submit">Open trail</button>
+      </form>
+      <p class="hint">Defaults to the last 30 days. Times show in your time zone: <span id="zone"></span>.</p>
+    </section>
+
+    <p id="error" class="alert" role="alert" hidden></p>
+
+    <section id="empty" class="placeholder">
+      <div class="placeholder-icon" aria-hidden="true"></div>
+      <h1>Look up a customer trail</h1>
+      <p>Enter an account ID to see what the customer clicked, how the server answered, and whether any steps are missing. Every lookup is recorded in that account's trail.</p>
+    </section>
+
+    <div id="result" hidden>
+      <div class="page-head">
+        <div>
+          <p class="crumbs">Trails <span aria-hidden="true">/</span> <span id="crumb-account"></span></p>
+          <h1 id="title-account"></h1>
+          <p id="range" class="meta"></p>
+        </div>
+        <div class="page-actions">
+          <span id="chain-pill" class="pill"></span>
+        </div>
+      </div>
+
+      <section id="verdict" class="verdict" aria-labelledby="verdict-title">
+        <div id="verdict-icon" class="verdict-icon" aria-hidden="true"></div>
+        <div class="verdict-body">
+          <p class="overline">Finding</p>
+          <h2 id="verdict-title"></h2>
+          <p id="verdict-detail"></p>
+        </div>
+      </section>
+
+      <div id="facts" class="stats"></div>
+
+      <div class="layout">
+        <section class="panel" aria-labelledby="timeline-title">
+          <div class="panel-head">
+            <h2 id="timeline-title">Timeline</h2>
+            <p id="count" class="meta"></p>
+          </div>
+          <div class="filters">
+            <label class="search">
+              <span class="visually-hidden">Search this trail</span>
+              <input id="search" type="search" maxlength="100" placeholder="Search actions, pages and server records">
+            </label>
+            <div class="segmented" role="group" aria-label="Filters">
+              <button id="problems" type="button" aria-pressed="false">Problems only</button>
+              <button id="all" type="button" aria-pressed="false">All steps</button>
+            </div>
+          </div>
+          <ol id="timeline" class="timeline" aria-busy="false"></ol>
+        </section>
+
+        <aside class="side">
+          <section class="panel" aria-labelledby="integrity-title">
+            <div class="panel-head"><h2 id="integrity-title">Evidence integrity</h2></div>
+            <div class="panel-body">
+              <p id="chain" class="chain"></p>
+              <dl class="details">
+                <div><dt>Steps verified</dt><dd id="chain-checked"></dd></div>
+                <div><dt>Method</dt><dd>SHA-256 hash chain</dd></div>
+                <div><dt>This lookup</dt><dd>Recorded in the trail</dd></div>
+              </dl>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="ticket-title">
+            <div class="panel-head">
+              <h2 id="ticket-title">Ticket summary</h2>
+              <button id="copy" class="button button-small" type="button">Copy</button>
+            </div>
+            <div class="panel-body">
+              <p id="ticket" class="ticket"></p>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="legend-title">
+            <div class="panel-head"><h2 id="legend-title">Reading the timeline</h2></div>
+            <ul class="legend panel-body">
+              <li><span class="tag tag-browser">Browser</span> Reported by the customer's browser.</li>
+              <li><span class="tag tag-server">Server</span> Recorded by your backend. Strongest evidence.</li>
+              <li><span class="badge badge-warn">Gap</span> Steps that never arrived. Not proof of anything.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+services:
+  cues:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      CUES_DB_URL: jdbc:postgresql://db:5432/cues
+      CUES_DB_USER: cues
+      CUES_DB_PASSWORD: ${CUES_DB_PASSWORD:?set CUES_DB_PASSWORD in .env}
+      CUES_SIGNING_SECRET: ${CUES_SIGNING_SECRET:?set CUES_SIGNING_SECRET in .env}
+      CUES_SERVER_KEY: ${CUES_SERVER_KEY:?set CUES_SERVER_KEY in .env}
+      CUES_ADMIN_USER: ${CUES_ADMIN_USER:-admin}
+      CUES_ADMIN_PASSWORD: ${CUES_ADMIN_PASSWORD:?set CUES_ADMIN_PASSWORD in .env}
+      CUES_REPS: ${CUES_REPS:-}
+      CUES_ALLOWED_ORIGINS: ${CUES_ALLOWED_ORIGINS:-}
+      CUES_RETENTION_DAYS: ${CUES_RETENTION_DAYS:-90}
+      CUES_DEMO: ${CUES_DEMO:-false}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cues
+      POSTGRES_USER: cues
+      POSTGRES_PASSWORD: ${CUES_DB_PASSWORD:?set CUES_DB_PASSWORD in .env}
+    volumes:
+      - cues-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cues -d cues"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - cues
+    environment:
+      CUES_DOMAIN: ${CUES_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  cues-data:
+  caddy-data:

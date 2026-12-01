@@ -1,0 +1,4 @@
+{$CUES_DOMAIN} {
+	encode gzip
+	reverse_proxy cues:8080
+}

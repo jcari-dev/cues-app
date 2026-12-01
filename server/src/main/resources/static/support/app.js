@@ -1,0 +1,262 @@
+'use strict';
+
+(function () {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const els = Object.fromEntries([
+    'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
+    'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
+    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'toast'
+  ].map((id) => [id, document.getElementById(id)]));
+
+  const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
+  const ICONS = { ok: '✓', fail: '!', unclear: '?' };
+  const SOURCES = { browser: ['Browser', 'tag'], server: ['Server', 'tag tag-server'], system: ['Cues', 'tag'] };
+  const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key.startsWith('data-') || key.startsWith('aria-')) node.setAttribute(key, value);
+      else node[key] = value;
+    }
+    for (const child of children.flat()) {
+      if (child !== undefined && child !== null && child !== false) node.append(child);
+    }
+    return node;
+  }
+
+  /** Splits text around search matches so they can be marked, without ever parsing it as HTML. */
+  function highlighted(text) {
+    const value = String(text);
+    const q = state.q.trim().toLowerCase();
+    if (!q) return [value];
+    const parts = [];
+    const lower = value.toLowerCase();
+    let from = 0;
+    let at = lower.indexOf(q);
+    while (at >= 0) {
+      parts.push(value.slice(from, at), el('mark', null, value.slice(at, at + q.length)));
+      from = at + q.length;
+      at = lower.indexOf(q, from);
+    }
+    parts.push(value.slice(from));
+    return parts;
+  }
+
+  function badge(text, tone) {
+    return el('span', { class: `badge badge-${tone}` }, text);
+  }
+
+  function sourceTag(source) {
+    const [text, className] = SOURCES[source] || [source, 'tag'];
+    return el('span', { class: className }, text);
+  }
+
+  function describe(entry) {
+    switch (entry.kind) {
+      case 'view':
+        return { main: ['Opened ', el('b', null, highlighted(entry.name))] };
+      case 'click':
+        return {
+          main: ['Clicked ', el('b', null, highlighted(entry.label || entry.name))],
+          sub: entry.label ? [el('code', null, highlighted(entry.name))] : null
+        };
+      case 'response': {
+        const status = entry.status;
+        const tone = status === 0 || status >= 500 ? 'fail' : status >= 400 ? 'hold' : 'ok';
+        const text = status === 0 ? 'Request never reached the server'
+          : status >= 500 ? 'Server failed'
+          : status >= 400 ? 'Server turned it down'
+          : 'Server accepted it';
+        return {
+          tone,
+          main: [text],
+          sub: [el('code', null, highlighted(entry.name)), entry.requestId ? `Request ${entry.requestId}` : null],
+          badge: badge(status === 0 ? 'No response' : `HTTP ${status}`, tone === 'hold' ? 'warn' : tone)
+        };
+      }
+      case 'event': {
+        const detail = Object.entries(entry.detail || {}).map(([k, v]) => `${k}: ${v}`);
+        if (entry.requestId) detail.unshift(`Request ${entry.requestId}`);
+        return {
+          tone: 'ok',
+          main: ['Server recorded ', el('b', null, highlighted(entry.name))],
+          sub: detail.length ? [detail.join(' · ')] : null
+        };
+      }
+      case 'access':
+        return { main: ['Trail viewed by ', el('b', null, entry.name)] };
+      case 'gap':
+        return {
+          tone: 'hold',
+          main: [`${entry.missing} ${entry.missing === 1 ? 'step' : 'steps'} missing`],
+          sub: ['Often an ad blocker or a dropped connection. Rely on server records for this part.'],
+          badge: badge('Gap', 'warn')
+        };
+      default:
+        return { main: [entry.name] };
+    }
+  }
+
+  function renderTimeline() {
+    const trail = state.trail;
+    const filtering = state.q.trim() !== '' || state.problems;
+    const entries = trail.entries.filter((entry) => filtering || state.all || !entry.minor);
+    const rows = [];
+    let lastDay = null;
+    for (const entry of entries) {
+      const at = new Date(entry.at);
+      const day = dayFormat.format(at);
+      if (day !== lastDay) {
+        rows.push(el('li', { class: 'day' }, day));
+        lastDay = day;
+      }
+      const view = describe(entry);
+      rows.push(el('li', { class: 'entry', 'data-kind': entry.kind, 'data-tone': view.tone },
+        el('time', { dateTime: entry.at }, timeFormat.format(at)),
+        el('span', { class: 'node', 'aria-hidden': 'true' }),
+        el('div', { class: 'what' },
+          el('div', { class: 'what-main' }, view.main),
+          view.sub ? el('div', { class: 'what-sub' }, view.sub) : null),
+        el('div', { class: 'labels' }, view.badge, entry.source ? sourceTag(entry.source) : null)));
+    }
+    if (!rows.length) {
+      rows.push(el('li', { class: 'none' },
+        filtering ? 'No steps match. Clear the search or filters to see the whole trail.' : 'No steps in this range.'));
+    }
+    els.timeline.replaceChildren(...rows);
+    els.count.textContent = filtering
+      ? `${entries.length} of ${trail.total} entries match`
+      : state.all ? `${trail.total} entries` : `${entries.length} key steps of ${trail.total} entries`;
+    els.all.hidden = filtering;
+  }
+
+  function render(trail) {
+    state.trail = trail;
+    els.empty.hidden = true;
+    els.result.hidden = false;
+    els['crumb-account'].textContent = trail.account;
+    els['title-account'].textContent = `Account ${trail.account}`;
+    const lastDay = new Date(new Date(trail.to).getTime() - 1);
+    els.range.textContent = `${shortDay.format(new Date(trail.from))} – ${shortDay.format(lastDay)}`;
+
+    els.verdict.dataset.tone = trail.summary.tone;
+    els['verdict-icon'].textContent = ICONS[trail.summary.tone] || '?';
+    els['verdict-title'].textContent = trail.summary.title;
+    els['verdict-detail'].textContent = trail.summary.detail;
+    els.facts.replaceChildren(...trail.summary.facts.map((fact) =>
+      el('div', { class: 'stat', 'data-state': fact.state },
+        el('span', { class: 'stat-label' }, fact.label),
+        el('span', { class: 'stat-value' }, fact.value))));
+
+    const intact = trail.chain.intact;
+    els['chain-pill'].dataset.intact = String(intact);
+    els['chain-pill'].textContent = intact ? 'Evidence intact' : 'Integrity check failed';
+    els.chain.dataset.intact = String(intact);
+    els.chain.textContent = intact
+      ? 'No step has been changed, removed or reordered since it was recorded.'
+      : trail.chain.problem;
+    els['chain-checked'].textContent = String(trail.chain.checked);
+    els.ticket.textContent = trail.summary.ticket;
+    renderTimeline();
+  }
+
+  let requestId = 0;
+  async function load() {
+    if (!state.account) return;
+    const params = new URLSearchParams({ tz: zone });
+    if (state.from) params.set('from', state.from);
+    if (state.to) params.set('to', state.to);
+    if (state.q.trim()) params.set('q', state.q.trim());
+    if (state.problems) params.set('problems', 'true');
+    const current = ++requestId;
+    els.error.hidden = true;
+    els.submit.disabled = true;
+    els.timeline.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(`/api/support/accounts/${encodeURIComponent(state.account)}/trail?${params}`, {
+        headers: { Accept: 'application/json' }
+      });
+      const body = await response.json().catch(() => ({}));
+      if (current !== requestId) return;
+      if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);
+      render(body);
+    } catch (error) {
+      if (current !== requestId) return;
+      els.error.textContent = error.message;
+      els.error.hidden = false;
+    } finally {
+      if (current === requestId) {
+        els.submit.disabled = false;
+        els.timeline.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+
+  function syncUrl() {
+    const params = new URLSearchParams();
+    if (state.account) params.set('account', state.account);
+    if (state.from) params.set('from', state.from);
+    if (state.to) params.set('to', state.to);
+    history.replaceState(null, '', params.toString() ? `?${params}` : location.pathname);
+  }
+
+  function toast(message) {
+    els.toast.textContent = message;
+    els.toast.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { els.toast.hidden = true; }, 1800);
+  }
+
+  els.zone.textContent = zone;
+
+  els.lookup.addEventListener('submit', (event) => {
+    event.preventDefault();
+    state.account = els.account.value.trim();
+    state.from = els.from.value;
+    state.to = els.to.value;
+    syncUrl();
+    load();
+  });
+
+  let searchTimer;
+  els.search.addEventListener('input', () => {
+    state.q = els.search.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(load, 250);
+  });
+
+  els.problems.addEventListener('click', () => {
+    state.problems = !state.problems;
+    els.problems.setAttribute('aria-pressed', String(state.problems));
+    load();
+  });
+
+  els.all.addEventListener('click', () => {
+    state.all = !state.all;
+    els.all.setAttribute('aria-pressed', String(state.all));
+    if (state.trail) renderTimeline();
+  });
+
+  els.copy.addEventListener('click', async () => {
+    if (!state.trail) return;
+    try {
+      await navigator.clipboard.writeText(state.trail.summary.ticket);
+      toast('Summary copied to clipboard');
+    } catch {
+      toast('Copying is blocked in this browser');
+    }
+  });
+
+  const initial = new URLSearchParams(location.search);
+  if (initial.get('account')) {
+    els.account.value = state.account = initial.get('account');
+    els.from.value = state.from = initial.get('from') || '';
+    els.to.value = state.to = initial.get('to') || '';
+    load();
+  }
+})();
