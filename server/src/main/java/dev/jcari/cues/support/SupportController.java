@@ -1,5 +1,6 @@
 package dev.jcari.cues.support;
 
+import dev.jcari.cues.ledger.Opened;
 import dev.jcari.cues.web.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
@@ -36,6 +37,12 @@ class SupportController {
         this.trails = trails;
         this.alerts = alerts;
         this.clock = clock;
+    }
+
+    /** The accounts the signed-in rep opened lately, latest first. */
+    @GetMapping("/recent")
+    Map<String, List<Opened>> recent(Principal rep) {
+        return Map.of("accounts", trails.recent(rep.getName()));
     }
 
     /** Actions that failed for customers in the last 7 days, across all accounts. */

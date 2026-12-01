@@ -6,7 +6,7 @@
     'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
     'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast', 'attention', 'alert-list',
-    'no-alerts'
+    'no-alerts', 'recent', 'recent-list'
   ].map((id) => [id, document.getElementById(id)]));
 
   const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
@@ -270,6 +270,7 @@
     state.trail = trail;
     els.empty.hidden = true;
     els.attention.hidden = true;
+    els.recent.hidden = true;
     els.result.hidden = false;
     els['crumb-account'].textContent = trail.account;
     els['title-account'].textContent = `Account ${trail.account}`;
@@ -348,6 +349,22 @@
     }
   }
 
+  /** Lists the accounts this rep opened lately, so they can get back to a customer quickly. */
+  async function loadRecent() {
+    try {
+      const response = await fetch('/api/support/recent', { headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const { accounts } = await response.json();
+      els['recent-list'].replaceChildren(...accounts.map((opened) => el('li', null,
+        el('a', { class: 'recent-item', href: `?account=${encodeURIComponent(opened.account)}` },
+          el('b', null, opened.account),
+          el('span', { class: 'meta' }, `Opened ${whenFormat.format(new Date(opened.at))}`)))));
+      els.recent.hidden = !accounts.length || !els.result.hidden;
+    } catch {
+      // The start screen still works without the list.
+    }
+  }
+
   function syncUrl() {
     const params = new URLSearchParams();
     if (state.account) params.set('account', state.account);
@@ -411,5 +428,6 @@
     load();
   } else {
     loadAlerts();
+    loadRecent();
   }
 })();

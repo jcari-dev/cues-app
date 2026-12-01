@@ -4,6 +4,7 @@ import dev.jcari.cues.client.CuesToken;
 import dev.jcari.cues.ingest.Sanitizer;
 import dev.jcari.cues.ledger.ChainCheck;
 import dev.jcari.cues.ledger.Kind;
+import dev.jcari.cues.ledger.Opened;
 import dev.jcari.cues.ledger.LedgerService;
 import dev.jcari.cues.ledger.NewStep;
 import dev.jcari.cues.ledger.Source;
@@ -28,6 +29,7 @@ public class TrailService {
     /** A rep who keeps a trail open while searching is logged once, not on every keystroke. */
     static final Duration ACCESS_LOG_INTERVAL = Duration.ofMinutes(10);
     static final int MAX_SEARCH_CHARS = 100;
+    static final int MAX_RECENT = 8;
 
     private final LedgerService ledger;
     private final JourneyCatalog catalog;
@@ -65,6 +67,11 @@ public class TrailService {
             entries = entries.stream().filter(Trail.Entry::problem).toList();
         }
         return new Trail(query.account(), query.from(), query.to(), summary, chain, journeys, entries, total);
+    }
+
+    /** The accounts this rep opened lately, from the access log, latest first. */
+    public List<Opened> recent(String rep) {
+        return ledger.openedBy(Sanitizer.label(rep), MAX_RECENT);
     }
 
     private void logAccess(String account, String rep) {

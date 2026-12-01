@@ -182,6 +182,16 @@ class LedgerRepository {
                 .optional();
     }
 
+    /** The accounts {@code rep} opened, latest first, with when each was last opened. */
+    List<Opened> openedBy(String rep, int limit) {
+        return jdbc.sql("select account, max(received_at) as opened_at from steps where kind = 'access' and name = :rep "
+                        + "group by account order by opened_at desc limit :limit")
+                .param("rep", rep)
+                .param("limit", limit)
+                .query((rs, row) -> new Opened(rs.getString("account"), instant(rs, "opened_at")))
+                .list();
+    }
+
     /** Accounts whose oldest steps are older than {@code cutoff}. */
     List<String> accountsWithStepsBefore(Instant cutoff) {
         return jdbc.sql("select distinct account from steps where received_at < :cutoff")

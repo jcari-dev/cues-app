@@ -1,5 +1,6 @@
 package dev.jcari.cues.config;
 
+import dev.jcari.cues.ingest.Sanitizer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -40,7 +41,8 @@ public record CuesProperties(
                 .map(CuesProperties::normalizeOrigin)
                 .toList();
         reps = reps.stream().map(String::strip).filter(rep -> !rep.isEmpty()).toList();
-        Set<String> names = new HashSet<>(Set.of(admin.username()));
+        // Compared as stored in the access log, where runs of 6 or more digits are masked.
+        Set<String> names = new HashSet<>(Set.of(Sanitizer.label(admin.username())));
         for (String rep : reps) {
             int colon = rep.indexOf(':');
             String name = colon < 0 ? rep : rep.substring(0, colon);
@@ -49,7 +51,8 @@ public record CuesProperties(
                     "CUES_REPS: \"" + name + "\" must be 1-64 lowercase letters, digits, '.', '_' or '-'");
             require(password.startsWith(BCRYPT_PREFIX) || password.length() >= 12,
                     "CUES_REPS: the password for " + name + " must be at least 12 characters or a {bcrypt} hash");
-            require(names.add(name), "CUES_REPS: " + name + " is listed more than once");
+            require(names.add(Sanitizer.label(name)), "CUES_REPS: " + name
+                    + " is listed more than once, or matches another sign-in once runs of 6 or more digits are hidden");
         }
     }
 

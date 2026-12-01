@@ -79,6 +79,24 @@ class SupportApiTest extends IntegrationTest {
     }
 
     @Test
+    void recentListsTheAccountsThisRepOpenedLatestFirst() throws Exception {
+        mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
+                .content(batch("recent-c", "visit-recent-c", view(1, "/account"))));
+        mvc.perform(get("/api/support/accounts/recent-c/trail").with(httpBasic(SECOND_REP, SECOND_REP_PASSWORD)));
+        for (String account : new String[] {"recent-a", "recent-b"}) {
+            mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
+                    .content(batch(account, "visit-" + account, view(1, "/account"))));
+            mvc.perform(get("/api/support/accounts/" + account + "/trail").with(httpBasic(REP, REP_PASSWORD)));
+        }
+
+        mvc.perform(get("/api/support/recent").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accounts[0].account").value("recent-b"))
+                .andExpect(jsonPath("$.accounts[1].account").value("recent-a"))
+                .andExpect(jsonPath("$.accounts[?(@.account == 'recent-c')]").isEmpty());
+    }
+
+    @Test
     void repeatedViewsAreLoggedOnce() throws Exception {
         for (int i = 0; i < 3; i++) {
             mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").with(httpBasic(REP, REP_PASSWORD)))

@@ -35,6 +35,7 @@ class CuesPropertiesTest {
         assertThrows(IllegalStateException.class, () -> withReps("Alice Smith:alice-password-1"));
         assertThrows(IllegalStateException.class, () -> withReps("alice:alice-password-1", "alice:other-password-1"));
         assertThrows(IllegalStateException.class, () -> withReps("admin:admin-password-456"));
+        assertThrows(IllegalStateException.class, () -> withReps("ana-100001:ana-password-01", "ana-100002:ana-password-02"));
     }
 
     @Test
