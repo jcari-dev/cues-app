@@ -103,7 +103,7 @@ cues.record(account.id(), "cancellation-saved", requestId, Map.of("plan", "month
 
 ### Journeys
 
-A journey names the steps of a task, so support reads "Cancel subscription: failed at step 2 of 3" instead of a list of clicks. Put a file like this in `config/journeys.json` and set `CUES_JOURNEYS_FILE=/config/journeys.json`:
+A journey names the steps of a task, so support reads "Cancel subscription: stopped after step 2 of 4" instead of a list of clicks. Put a file like this in `config/journeys.json` and set `CUES_JOURNEYS_FILE=/config/journeys.json`:
 
 ```json
 {
@@ -113,15 +113,19 @@ A journey names the steps of a task, so support reads "Cancel subscription: fail
       "name": "Cancel subscription",
       "steps": [
         { "tag": "cancel-subscription", "says": "Started cancelling" },
+        { "tag": "cancel-survey", "says": "Answered the exit survey" },
         { "tag": "cancel-confirm", "says": "Confirmed the cancellation" },
         { "server": "cancellation-saved", "says": "Cancellation saved" }
       ]
     }
-  ]
+  ],
+  "events": {
+    "renewal-charged": "Charged the monthly renewal"
+  }
 }
 ```
 
-Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 5xx error, and it counts as stopped after 30 quiet minutes. Restart the server after changing the file.
+Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 5xx error, and it counts as stopped after 30 quiet minutes. A stopped journey names the step that never happened. The optional `events` map gives server events plain names on the timeline. Restart the server after changing the file.
 
 ## How the safeguards work
 

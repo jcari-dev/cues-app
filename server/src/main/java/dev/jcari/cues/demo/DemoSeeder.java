@@ -41,33 +41,36 @@ class DemoSeeder implements ApplicationRunner {
         }
         Instant today = clock.instant().truncatedTo(ChronoUnit.DAYS);
 
-        Trail serverFailed = new Trail("demo-4812", "visit4812a", today.minus(Duration.ofDays(3)).plus(Duration.ofHours(17)));
-        serverFailed.view("/account/plan");
-        serverFailed.click("cancel-subscription", "Cancel subscription", 18);
-        serverFailed.click("cancel-confirm", "Confirm cancellation", 1);
-        serverFailed.response("cancel-confirm", 500, "req_8f2a", 0);
-
-        Trail neverConfirmed = new Trail("demo-2291", "visit2291a", today.minus(Duration.ofDays(6)).plus(Duration.ofHours(9)));
+        // Answered the exit survey, closed the tab before the final confirm, and was charged at renewal.
+        Trail neverConfirmed = new Trail("demo-4812", "visit4812a", today.minus(Duration.ofDays(12)).plus(Duration.ofHours(19)));
         neverConfirmed.view("/account/plan");
-        neverConfirmed.click("cancel-subscription", "Cancel subscription", 21);
-        Trail returned = new Trail("demo-2291", "visit2291b", today.minus(Duration.ofDays(4)).plus(Duration.ofHours(19)));
-        returned.view("/account");
+        neverConfirmed.click("cancel-subscription", "Cancel subscription", 12);
+        neverConfirmed.click("cancel-survey", "Submit", 17);
+        neverConfirmed.event("renewal-charged", "req_9c41", "amount=14.99 USD", Duration.ofDays(10).toSeconds());
+
+        Trail serverFailed = new Trail("demo-3377", "visit3377a", today.minus(Duration.ofDays(1)).plus(Duration.ofHours(15)));
+        serverFailed.view("/account/plan");
+        serverFailed.click("cancel-subscription", "Cancel subscription", 6);
+        serverFailed.click("cancel-survey", "Submit", 3);
+        serverFailed.click("cancel-confirm", "Confirm cancellation", 5);
+        serverFailed.response("cancel-confirm", 500, "req_8f2a", 1);
 
         Trail worked = new Trail("demo-7350", "visit7350a", today.minus(Duration.ofDays(9)).plus(Duration.ofHours(11)));
         worked.view("/account/plan");
         worked.click("cancel-subscription", "Cancel subscription", 18);
+        worked.click("cancel-survey", "Submit", 9);
         worked.click("cancel-confirm", "Confirm cancellation", 4);
         worked.response("cancel-confirm", 200, "req_51c7", 0);
         worked.event("cancellation-saved", "req_51c7", "ends=end of billing period", 1);
         worked.event("renewal-skipped", null, "reason=subscription cancelled", Duration.ofDays(2).toSeconds());
 
-        Trail withGap = new Trail("demo-3377", "visit3377a", today.minus(Duration.ofDays(2)).plus(Duration.ofHours(20)));
+        Trail withGap = new Trail("demo-2291", "visit2291a", today.minus(Duration.ofDays(2)).plus(Duration.ofHours(20)));
         withGap.view("/account/plan");
         withGap.skip();
         withGap.click("cancel-confirm", "Confirm cancellation", 12);
         withGap.response("cancel-confirm", 200, "req_c3e0", 1);
 
-        log.info("Added demo accounts demo-4812, demo-2291, demo-7350 and demo-3377");
+        log.info("Added demo accounts demo-4812, demo-3377, demo-7350 and demo-2291");
     }
 
     /** Writes one visit's steps through the same ledger path as real traffic. */

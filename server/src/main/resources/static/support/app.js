@@ -82,9 +82,10 @@
       case 'event': {
         const detail = Object.entries(entry.detail || {}).map(([k, v]) => `${k}: ${v}`);
         if (entry.requestId) detail.unshift(`Request ${entry.requestId}`);
+        if (entry.label) detail.unshift(entry.name);
         return {
           tone: 'ok',
-          main: ['Server recorded ', el('b', null, highlighted(entry.name))],
+          main: entry.label ? [el('b', null, highlighted(entry.label))] : ['Server recorded ', el('b', null, highlighted(entry.name))],
           sub: detail.length ? [detail.join(' · ')] : null
         };
       }

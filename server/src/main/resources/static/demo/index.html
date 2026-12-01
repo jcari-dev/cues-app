@@ -38,8 +38,17 @@
           <button class="button" type="button" data-cues="keep-plan" id="keep">Keep my plan</button>
         </div>
 
+        <div id="survey" class="confirm" hidden>
+          <p><b>Sorry to see you go.</b> Why are you leaving?</p>
+          <label><input type="radio" name="reason"> Too expensive</label>
+          <label><input type="radio" name="reason"> Not using it</label>
+          <div class="actions">
+            <button class="button" type="button" data-cues="cancel-survey" id="survey-submit">Submit</button>
+          </div>
+        </div>
+
         <div id="confirm" class="confirm" hidden>
-          <p><b>Cancel your Plus plan?</b> You keep access until the end of this billing period.</p>
+          <p><b>Thanks! One last step.</b> Your plan stays active until you confirm.</p>
           <div class="actions">
             <button class="button danger" type="button" data-cues="cancel-confirm" id="confirm-yes">Confirm cancellation</button>
             <button class="button" type="button" data-cues="cancel-back" id="confirm-no">Go back</button>
@@ -54,7 +63,7 @@
       <h2 id="guide-title">Try it</h2>
       <ol class="steps">
         <li>Choose how the server should behave.</li>
-        <li>Click <b>Cancel subscription</b>, then <b>Confirm cancellation</b>.</li>
+        <li>Click <b>Cancel subscription</b>, answer the survey, then <b>Confirm cancellation</b>. Or close the tab after the survey, like many customers do.</li>
         <li>Open the support console and look up this account.</li>
       </ol>
 

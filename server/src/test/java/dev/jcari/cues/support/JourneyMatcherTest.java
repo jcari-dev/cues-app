@@ -2,8 +2,11 @@ package dev.jcari.cues.support;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.jcari.cues.ledger.ChainCheck;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -117,6 +120,9 @@ class JourneyMatcherTest {
 
         assertEquals("in-progress", match(60).getFirst().outcome());
         assertEquals("abandoned", match(31 * 60).getFirst().outcome());
+        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), match(31 * 60));
+        assertEquals("Cancel subscription: stopped after step 1 of 3.", summary.title());
+        assertTrue(summary.detail().endsWith(", then nothing more. “Confirmed the cancellation” never happened."), summary.detail());
     }
 
     @Test

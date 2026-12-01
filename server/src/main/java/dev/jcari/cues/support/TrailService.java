@@ -81,7 +81,7 @@ public class TrailService {
     }
 
     /** Puts each gap right after the step it follows, in timeline order. */
-    private static List<Trail.Entry> merge(List<Step> steps, List<Gap> gaps) {
+    private List<Trail.Entry> merge(List<Step> steps, List<Gap> gaps) {
         Map<String, Gap> gapAfter = new LinkedHashMap<>();
         List<Gap> leading = new ArrayList<>();
         for (Gap gap : gaps) {
@@ -108,11 +108,12 @@ public class TrailService {
         return entries;
     }
 
-    private static Trail.Entry stepEntry(Step step) {
+    private Trail.Entry stepEntry(Step step) {
         boolean problem = Summary.isFailure(step) || (step.kind() == Kind.RESPONSE && step.status() != null && step.status() >= 400);
         boolean minor = step.kind() == Kind.VIEW || step.kind() == Kind.ACCESS;
+        String label = step.kind() == Kind.EVENT && step.label() == null ? catalog.eventLabel(step.name()) : step.label();
         return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
-                step.label(), step.status(), step.requestId(), detail(step.detail()), step.occurredAt(),
+                label, step.status(), step.requestId(), detail(step.detail()), step.occurredAt(),
                 step.receivedAt(), step.visit(), step.visitN(), null, problem, minor);
     }
 

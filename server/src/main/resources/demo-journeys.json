@@ -5,9 +5,14 @@
       "name": "Cancel subscription",
       "steps": [
         { "tag": "cancel-subscription", "says": "Started cancelling" },
+        { "tag": "cancel-survey", "says": "Answered the exit survey" },
         { "tag": "cancel-confirm", "says": "Confirmed the cancellation" },
         { "server": "cancellation-saved", "says": "Cancellation saved" }
       ]
     }
-  ]
+  ],
+  "events": {
+    "renewal-charged": "Charged the monthly renewal",
+    "renewal-skipped": "Skipped the renewal"
+  }
 }

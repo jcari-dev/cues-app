@@ -120,6 +120,8 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
                     lastBeat.says() + " " + when + ". The customer may still be on it.");
             default -> new Verdict("unclear", name + ": stopped after step" + of + ".",
                     lastBeat.says() + " " + when + ", then nothing more."
+                            + (latest.reached() < latest.beats().size()
+                                    ? " “" + latest.beats().get(latest.reached()).says() + "” never happened." : "")
                             + (latest.missing() > 0 ? " Steps are missing right after it, often an ad blocker or a dropped connection." : ""));
         };
     }

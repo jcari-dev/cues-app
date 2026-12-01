@@ -28,6 +28,7 @@
   }
 
   function reset() {
+    $('survey').hidden = true;
     $('confirm').hidden = true;
     $('actions').hidden = false;
     $('outcome').hidden = true;
@@ -37,8 +38,13 @@
 
   $('cancel').addEventListener('click', () => {
     $('actions').hidden = true;
-    $('confirm').hidden = false;
+    $('survey').hidden = false;
     $('outcome').hidden = true;
+  });
+
+  $('survey-submit').addEventListener('click', () => {
+    $('survey').hidden = true;
+    $('confirm').hidden = false;
   });
 
   $('confirm-no').addEventListener('click', reset);
