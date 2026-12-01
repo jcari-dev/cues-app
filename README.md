@@ -16,6 +16,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | `script` | The browser script, plain JavaScript with no dependencies, about 3.5 KB gzipped |
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `docs` | The wire protocol |
+| `site` | A static demo page that runs the real script against a simulated server. Serve the repository root and open `site/index.html`. |
 
 ## Quick start
 

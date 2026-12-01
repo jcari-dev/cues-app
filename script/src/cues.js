@@ -151,6 +151,7 @@
         token = next;
         stopped = false;
         attempt = 0;
+        if (timer !== null) { clearTimer(timer); timer = null; }
         schedule(0);
       },
       pending: function () { return queue.length; }

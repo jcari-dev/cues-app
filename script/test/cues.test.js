@@ -151,6 +151,17 @@ test('without a token, steps wait until one is set', async () => {
   assert.equal(sent[0].token, 'token-2');
 });
 
+test('a token set while steps wait is used right away', async () => {
+  const { clock, sent, recorder } = setup([], null);
+
+  recorder.push({ kind: 'view', name: '/' });
+  recorder.setToken('token-2');
+  await clock.advance(0);
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].token, 'token-2');
+});
+
 test('leaving the page sends everything by beacon', async () => {
   const { beacons, recorder } = setup();
 

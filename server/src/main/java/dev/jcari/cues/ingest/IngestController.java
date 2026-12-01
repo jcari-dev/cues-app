@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/v1")
@@ -43,7 +44,8 @@ class IngestController {
         } catch (JsonProcessingException e) {
             throw ApiException.badRequest("The batch is not valid JSON in the expected shape.");
         }
-        return Map.of("accepted", ingest.acceptBrowserBatch(origin, batch));
+        String ownOrigin = ServletUriComponentsBuilder.fromCurrentContextPath().replacePath(null).build().toUriString();
+        return Map.of("accepted", ingest.acceptBrowserBatch(origin, ownOrigin, batch));
     }
 
     @PostMapping(path = "/server-events", consumes = MediaType.APPLICATION_JSON_VALUE)

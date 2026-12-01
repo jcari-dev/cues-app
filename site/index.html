@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cues: proof of what your customer clicked</title>
+  <meta name="description" content="Cues records the clicks that matter, links each one to your server's answer, and seals it so support can trust it.">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="hero">
+    <p class="brand"><span class="mark" aria-hidden="true"></span>cues</p>
+    <h1>Proof of what your customer clicked.</h1>
+    <p class="lede">A customer says “I cancelled!” Support sees exactly what happened, in one sentence. Just watch.</p>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Live demo">
+      <div class="side">
+        <p class="side-label"><span class="num">1</span> The customer's screen</p>
+        <div class="app">
+          <div class="app-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="app-url">example-app.com/account</span>
+          </div>
+          <div class="app-body">
+            <div class="app-title">
+              <h2>Your subscription</h2>
+              <span id="plan-state" class="state">Active</span>
+            </div>
+            <div class="plan">
+              <div>
+                <p class="plan-name">Plus plan</p>
+                <p class="plan-price">$14.99 a month</p>
+              </div>
+              <span class="plan-icon" aria-hidden="true"></span>
+            </div>
+
+            <div id="step-cancel" class="app-actions">
+              <button id="cancel" class="btn btn-danger hint" type="button" data-cues="cancel-subscription">Cancel subscription</button>
+            </div>
+
+            <div id="step-confirm" class="confirm" hidden>
+              <p>Cancel your Plus plan? You keep access until the end of this month.</p>
+              <div class="app-actions">
+                <button id="confirm" class="btn btn-danger hint" type="button" data-cues="cancel-confirm">Confirm cancellation</button>
+                <button id="back" class="btn" type="button" data-cues="cancel-back">Go back</button>
+              </div>
+            </div>
+
+            <p id="app-message" class="app-message" role="status" hidden></p>
+          </div>
+          <span id="cursor" class="cursor" aria-hidden="true" hidden><svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.8 L14.6 20.4 L11.7 14 L18 14 Z" fill="#111827" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+        </div>
+
+        <div class="server-mode">
+          <span>Your server will</span>
+          <div class="segmented" role="radiogroup" aria-label="How your server answers">
+            <button type="button" role="radio" aria-checked="true" data-mode="fail">fail</button>
+            <button type="button" role="radio" aria-checked="false" data-mode="ok">save it</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow" aria-hidden="true">
+        <span class="flow-line"></span>
+        <span id="pulse" class="flow-pulse"></span>
+      </div>
+
+      <div class="side">
+        <p class="side-label"><span class="num">2</span> What support sees</p>
+        <div class="console" id="console">
+          <div class="console-bar">
+            <span class="console-brand"><span class="mark small" aria-hidden="true"></span>Support console</span>
+            <span id="account" class="console-account">Account 4812</span>
+          </div>
+
+          <div id="verdict" class="verdict" data-tone="idle">
+            <p class="verdict-kicker">What happened</p>
+            <p id="verdict-title" class="verdict-title">Waiting for the customer to click something.</p>
+            <p id="verdict-detail" class="verdict-detail">Watch the customer's screen.</p>
+          </div>
+
+          <div id="journey" class="journey" data-state="idle">
+            <div class="journey-head">
+              <span class="journey-name">Cancel subscription</span>
+              <span id="journey-status" class="journey-status">Not started</span>
+            </div>
+            <ol class="journey-steps">
+              <li data-n="1">Started</li>
+              <li data-n="2">Confirmed</li>
+              <li data-n="3">Saved</li>
+            </ol>
+          </div>
+
+          <ol id="timeline" class="timeline"></ol>
+
+          <div class="console-foot">
+            <p id="seal" class="seal" data-intact="true"><span class="seal-icon" aria-hidden="true"></span><span id="seal-text">No steps yet</span></p>
+            <button id="tamper" class="tamper" type="button" hidden>Try to edit the record</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="replay">
+      <p id="your-turn" class="your-turn" hidden>Your turn: switch the server to <b>save it</b> and cancel again, or try to edit the record.</p>
+      <button id="reset" class="link" type="button">Replay</button>
+      <a class="next" href="console.html">See the full support console, with journeys, alerts and receipts</a>
+    </div>
+
+    <section class="fit" aria-labelledby="fit-title">
+      <h2 id="fit-title">Where Cues fits</h2>
+      <div class="cards">
+        <article class="card">
+          <p class="card-kicker">Analytics</p>
+          <p class="card-title">What all users do</p>
+          <p>Trends and funnels for product teams. Can't settle one customer's dispute.</p>
+        </article>
+        <article class="card">
+          <p class="card-kicker">Session replay</p>
+          <p class="card-title">Everything one user did</p>
+          <p>A video of every move and keystroke. Heavy, and a privacy risk.</p>
+        </article>
+        <article class="card card-cues">
+          <p class="card-kicker">Cues</p>
+          <p class="card-title">Receipts for the clicks that matter</p>
+          <p>Only tagged buttons, never what people type. Linked to your server's answer and sealed against edits.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="facts" aria-label="Key facts">
+      <p><b>One script tag.</b> About 3.5 KB, no dependencies.</p>
+      <p><b>Tamper-evident.</b> Every step is chained with SHA-256.</p>
+      <p><b>Private by default.</b> No typing, no page content, honors Do Not Track.</p>
+      <p><b>Self-hosted.</b> Java and Postgres in one Docker Compose file.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>This page runs the real Cues browser script. The server is simulated inside the page, so nothing leaves your browser.</p>
+    <p>Open source under the Apache License 2.0.</p>
+  </footer>
+
+  <script src="demo-server.js"></script>
+  <script src="../script/src/cues.js" data-api="https://cues.example" data-respect-dnt="false"></script>
+  <script src="demo.js"></script>
+</body>
+</html>

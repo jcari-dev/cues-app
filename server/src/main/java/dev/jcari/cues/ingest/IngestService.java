@@ -49,15 +49,22 @@ public class IngestService {
         this.clock = clock;
     }
 
-    /** @return how many new steps were stored */
-    public int acceptBrowserBatch(String origin, BrowserBatch batch) {
-        if (properties.allowedOrigins().isEmpty()) {
-            throw new ApiException(HttpStatus.FORBIDDEN,
-                    "No sites are allowed yet. Set CUES_ALLOWED_ORIGINS to your site's origin, like https://myapp.com.");
-        }
-        if (!properties.allowsOrigin(origin)) {
-            throw new ApiException(HttpStatus.FORBIDDEN,
-                    "This site is not on the allowed list. Add its origin to CUES_ALLOWED_ORIGINS.");
+    /**
+     * @param ownOrigin this server's own origin; in demo mode its demo page may send steps too
+     * @return how many new steps were stored
+     */
+    public int acceptBrowserBatch(String origin, String ownOrigin, BrowserBatch batch) {
+        boolean demoPage = properties.demo() && origin != null && ownOrigin != null
+                && CuesProperties.normalizeOrigin(origin).equals(CuesProperties.normalizeOrigin(ownOrigin));
+        if (!demoPage) {
+            if (properties.allowedOrigins().isEmpty()) {
+                throw new ApiException(HttpStatus.FORBIDDEN,
+                        "No sites are allowed yet. Set CUES_ALLOWED_ORIGINS to your site's origin, like https://myapp.com.");
+            }
+            if (!properties.allowsOrigin(origin)) {
+                throw new ApiException(HttpStatus.FORBIDDEN,
+                        "This site is not on the allowed list. Add its origin to CUES_ALLOWED_ORIGINS.");
+            }
         }
         if (batch == null) {
             throw ApiException.badRequest("The request body is empty.");

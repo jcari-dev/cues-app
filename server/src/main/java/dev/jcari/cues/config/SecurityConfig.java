@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
@@ -22,7 +23,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Browsers and app backends reach the public {@code /v1} endpoints, which check tokens and keys
- * themselves. The support view and its API require a signed-in support rep.
+ * themselves. The support view and its API require a signed-in support rep. The demo page is open
+ * only when {@code CUES_DEMO} is on.
  */
 @Configuration
 class SecurityConfig {
@@ -31,12 +33,14 @@ class SecurityConfig {
             + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, CuesProperties properties) throws Exception {
         http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**", "/demo/api/**"))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/v1/**", "/cues.js", "/healthz", "/error").permitAll()
+                        .requestMatchers("/demo", "/demo/**").access((authentication, context) ->
+                                new AuthorizationDecision(properties.demo()))
                         .requestMatchers("/", "/support/**", "/api/support/**").authenticated()
                         .anyRequest().denyAll())
                 .httpBasic(Customizer.withDefaults())

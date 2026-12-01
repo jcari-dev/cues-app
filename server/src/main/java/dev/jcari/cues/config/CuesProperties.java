@@ -76,7 +76,7 @@ public record CuesProperties(
         return origin != null && allowedOrigins.contains(normalizeOrigin(origin));
     }
 
-    static String normalizeOrigin(String origin) {
+    public static String normalizeOrigin(String origin) {
         String normalized = origin.strip().toLowerCase(Locale.ROOT);
         return normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
     }
