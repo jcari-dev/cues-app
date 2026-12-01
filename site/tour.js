@@ -55,7 +55,7 @@
       run: () => aim($('verdict'))
     },
     {
-      says: 'They clicked “Cancel subscription” but never confirmed, so the plan renewed.',
+      says: 'They answered the exit survey, thought that was the end, and never clicked the final Confirm. So the plan renewed.',
       run: async () => {
         const stopped = document.querySelector('.journey[data-outcome="abandoned"]');
         await aim(stopped);
@@ -64,7 +64,7 @@
       }
     },
     {
-      says: 'The rep replies: “On Nov 18 you clicked Cancel but didn’t confirm, so the plan renewed on Nov 28. '
+      says: 'The rep replies: “On Nov 18 you answered our exit survey, but the final Confirm step was never clicked, so the plan renewed on Nov 28. '
         + 'I’ve cancelled it now and refunded the $14.99.” Answered in a minute.',
       run: async () => {}
     }

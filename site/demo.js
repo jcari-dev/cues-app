@@ -69,13 +69,19 @@
     }
     const label = `“${last.label || last.name}”`;
     const response = steps.find((step) => step.kind === 'response' && step.name === last.name && step.seq > last.seq);
-    if (!response && left && last.name === 'cancel-subscription') {
-      return { tone: 'unclear', title: `Clicked ${label}, but never confirmed.`, detail: 'No steps after the cancel screen, so the cancellation never went through.' };
+    const survey = last.name === 'cancel-survey';
+    if (!response && left && last.name !== 'cancel-confirm') {
+      return {
+        tone: 'unclear',
+        title: `${survey ? 'Answered the exit survey' : `Clicked ${label}`}, but never confirmed.`,
+        detail: 'Nothing after that, so the cancellation never went through.'
+      };
     }
     if (!response) {
       return last.name === 'cancel-confirm'
         ? { tone: 'unclear', title: `Clicked ${label}. No answer from the server yet.`, detail: 'Waiting for the server.' }
-        : { tone: 'idle', title: `Clicked ${label}.`, detail: 'The customer is on the confirmation step.' };
+        : { tone: 'idle', title: survey ? 'Answered the exit survey.' : `Clicked ${label}.`,
+            detail: survey ? 'The customer is on the final confirmation step.' : 'The customer is on the exit survey.' };
     }
     const at = time.format(new Date(response.at));
     if (response.status >= 500) {
@@ -95,7 +101,7 @@
     };
   }
 
-  // Tracks the latest cancel attempt: started, confirmed, then saved by the server.
+  // Tracks the latest cancel attempt: started, survey answered, confirmed, then saved by the server.
   function journey(steps, chain) {
     let reached = 0;
     let failed = false;
@@ -105,23 +111,25 @@
         reached = 1; failed = false; back = false;
       } else if (!reached) {
         continue;
+      } else if (step.kind === 'click' && step.name === 'cancel-survey') {
+        reached = Math.max(reached, 2);
       } else if (step.kind === 'click' && step.name === 'cancel-confirm') {
-        reached = Math.max(reached, 2); failed = false; back = false;
-      } else if (step.kind === 'click' && step.name === 'cancel-back' && reached < 2) {
+        reached = Math.max(reached, 3); failed = false; back = false;
+      } else if (step.kind === 'click' && step.name === 'cancel-back' && reached < 3) {
         back = true;
-      } else if (step.kind === 'response' && step.name === 'cancel-confirm' && reached === 2 && (step.status === 0 || step.status >= 500)) {
+      } else if (step.kind === 'response' && step.name === 'cancel-confirm' && reached === 3 && (step.status === 0 || step.status >= 500)) {
         failed = true;
       } else if (step.kind === 'event' && step.name === 'cancellation-saved') {
-        reached = 3; failed = false;
+        reached = 4; failed = false;
       }
     }
     if (!chain.intact) return { state: 'broken', reached, failed, status: 'Record changed, not trusted' };
     if (!reached) return { state: 'idle', reached, failed, status: 'Not started' };
-    if (reached === 3) return { state: 'done', reached, failed, status: 'Done, 3 of 3' };
-    if (failed) return { state: 'fail', reached, failed, status: `Failed at step ${reached} of 3` };
-    if (back) return { state: 'stopped', reached, failed, status: `Went back at step ${reached} of 3` };
-    if (left) return { state: 'stopped', reached, failed, status: `Stopped at step ${reached} of 3` };
-    return { state: 'active', reached, failed, status: `Step ${reached} of 3` };
+    if (reached === 4) return { state: 'done', reached, failed, status: 'Done, 4 of 4' };
+    if (failed) return { state: 'fail', reached, failed, status: `Failed at step ${reached} of 4` };
+    if (back) return { state: 'stopped', reached, failed, status: `Went back at step ${reached} of 4` };
+    if (left) return { state: 'stopped', reached, failed, status: `Stopped at step ${reached} of 4` };
+    return { state: 'active', reached, failed, status: `Step ${reached} of 4` };
   }
 
   function renderJourney(steps, chain) {
@@ -184,7 +192,9 @@
 
   function resetApp() {
     $('step-cancel').hidden = false;
+    $('step-survey').hidden = true;
     $('step-confirm').hidden = true;
+    $('reason').checked = false;
     $('app-message').hidden = true;
     $('plan-state').textContent = 'Active';
     delete $('plan-state').dataset.state;
@@ -205,8 +215,15 @@
 
   $('cancel').addEventListener('click', () => {
     $('step-cancel').hidden = true;
-    $('step-confirm').hidden = false;
+    $('step-survey').hidden = false;
     $('app-message').hidden = true;
+    hint('survey');
+    window.cues.flush();
+  });
+
+  $('survey').addEventListener('click', () => {
+    $('step-survey').hidden = true;
+    $('step-confirm').hidden = false;
     hint('confirm');
     window.cues.flush();
   });
@@ -311,12 +328,20 @@
     moveCursor(a.width * 0.78, a.height * 0.92);
     void cursor.offsetWidth;
     cursor.style.transition = '';
-    await sleep(700); if (!alive()) return;
+    // Time to read the headline before the cursor moves.
+    await sleep(2000); if (!alive()) return;
     cursor.classList.add('shown');
     aimAt('cancel');
     await sleep(850); if (!alive()) return;
     await press('cancel'); if (!alive()) return;
-    // The customer skims the confirmation and closes the tab, thinking it is done.
+    await sleep(700); if (!alive()) return;
+    aimAt('reason');
+    await sleep(750); if (!alive()) return;
+    await press('reason'); if (!alive()) return;
+    aimAt('survey');
+    await sleep(750); if (!alive()) return;
+    await press('survey'); if (!alive()) return;
+    // The survey felt like the last step, so the customer closes the tab before the final confirm.
     await sleep(1400); if (!alive()) return;
     aimAt('close-tab');
     await sleep(850); if (!alive()) return;

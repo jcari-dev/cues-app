@@ -40,8 +40,17 @@
               <button id="cancel" class="btn btn-danger hint" type="button" data-cues="cancel-subscription">Cancel subscription</button>
             </div>
 
+            <div id="step-survey" class="confirm" hidden>
+              <p>Sorry to see you go. Why are you leaving?</p>
+              <label class="reason"><input id="reason" type="radio" name="reason"> Too expensive</label>
+              <label class="reason"><input type="radio" name="reason"> Not using it</label>
+              <div class="app-actions">
+                <button id="survey" class="btn hint" type="button" data-cues="cancel-survey">Submit</button>
+              </div>
+            </div>
+
             <div id="step-confirm" class="confirm" hidden>
-              <p>Cancel your Plus plan? You keep access until the end of this month.</p>
+              <p>Thanks! One last step: your plan stays active until you confirm.</p>
               <div class="app-actions">
                 <button id="confirm" class="btn btn-danger hint" type="button" data-cues="cancel-confirm">Confirm cancellation</button>
                 <button id="back" class="btn" type="button" data-cues="cancel-back">Go back</button>
@@ -92,8 +101,9 @@
             </div>
             <ol class="journey-steps">
               <li data-n="1">Started</li>
-              <li data-n="2">Confirmed</li>
-              <li data-n="3">Saved</li>
+              <li data-n="2">Survey</li>
+              <li data-n="3">Confirmed</li>
+              <li data-n="4">Saved</li>
             </ol>
           </div>
 

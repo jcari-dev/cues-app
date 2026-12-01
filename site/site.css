@@ -88,6 +88,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 .hint::after { content: ""; position: absolute; inset: -5px; border-radius: 14px; border: 2px solid #ef4444; opacity: 0; animation: ring 1.6s ease-out infinite; pointer-events: none; }
 @keyframes ring { 0% { opacity: 0.7; transform: scale(0.96); } 100% { opacity: 0; transform: scale(1.08); } }
 .confirm { display: grid; gap: 14px; padding: 16px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; animation: rise 0.3s ease-out; }
+#step-survey { gap: 8px; background: #f9fafb; border-color: #e5e7eb; color: #111827; }
+.reason { display: flex; gap: 8px; align-items: center; }
 .app-message { padding: 14px 16px; border-radius: 12px; font-weight: 600; animation: rise 0.3s ease-out; background: #dcfce7; color: #166534; }
 .app-message[data-tone="fail"] { background: #fee2e2; color: #991b1b; }
 
@@ -187,8 +189,14 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
 .replay { display: grid; justify-items: center; gap: 14px; padding: 18px 0 8px; }
 .replay.docked { position: fixed; left: 0; right: 0; bottom: 16px; z-index: 20; margin: 0 auto; width: max-content; max-width: calc(100vw - 24px);
-  gap: 10px; padding: 16px 24px; border-radius: 20px; background: rgba(10, 19, 27, 0.94); border: 1px solid rgba(45, 212, 191, 0.3);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); backdrop-filter: blur(8px); animation: rise 0.4s ease-out; }
+  background: rgba(10, 19, 27, 0.94); border: 1px solid rgba(45, 212, 191, 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55); backdrop-filter: blur(8px); animation: rise 0.4s ease-out;
+  grid-auto-flow: column; align-items: center; gap: 18px; padding: 10px 14px 10px 24px; border-radius: 999px; }
+.replay.docked .your-turn { font-size: 15px; text-align: left; }
+.replay.docked .next.call { font-size: 16px; padding: 12px 22px; }
+/* Room at the end of the page so the docked bar never covers the last section. */
+body:has(.replay.docked) { padding-bottom: 96px; }
+@media (max-width: 760px) { .replay.docked { grid-auto-flow: row; border-radius: 20px; padding: 14px; } .replay.docked .your-turn { text-align: center; } body:has(.replay.docked) { padding-bottom: 200px; } }
 .next { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; font-weight: 700; color: var(--night);
   background: linear-gradient(135deg, var(--teal), #5eead4); box-shadow: 0 10px 30px var(--teal-glow); text-decoration: none; transition: transform 0.15s; }
 .next::after { content: "\2192"; }

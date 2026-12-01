@@ -8,6 +8,7 @@ window.cuesSample = {
       name: 'Cancel subscription',
       steps: [
         { tag: 'cancel-subscription', says: 'Started cancelling' },
+        { tag: 'cancel-survey', says: 'Answered the exit survey' },
         { tag: 'cancel-confirm', says: 'Confirmed the cancellation' },
         { server: 'cancellation-saved', says: 'Cancellation saved' }
       ]
@@ -65,7 +66,7 @@ window.cuesSample = {
       steps: [
         { at: '2026-11-18T19:53:50', kind: 'view', name: '/account/plan' },
         { at: '2026-11-18T19:54:02', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
-        { at: '2026-11-18T19:54:31', kind: 'view', name: '/account' },
+        { at: '2026-11-18T19:54:19', kind: 'click', name: 'cancel-survey', label: 'Submit' },
         { at: '2026-11-28T06:00:04', kind: 'event', source: 'server', name: 'renewal-charged', req: 'req_9c41e2a7' }
       ]
     },
@@ -99,8 +100,9 @@ window.cuesSample = {
       steps: [
         { at: '2026-11-30T15:02:00', kind: 'view', name: '/account/plan' },
         { at: '2026-11-30T15:02:06', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
-        { at: '2026-11-30T15:02:11', kind: 'click', name: 'cancel-confirm', label: 'Confirm cancellation' },
-        { at: '2026-11-30T15:02:12', kind: 'response', name: 'cancel-confirm', status: 500, req: 'req_75a6d1f2' }
+        { at: '2026-11-30T15:02:09', kind: 'click', name: 'cancel-survey', label: 'Submit' },
+        { at: '2026-11-30T15:02:14', kind: 'click', name: 'cancel-confirm', label: 'Confirm cancellation' },
+        { at: '2026-11-30T15:02:15', kind: 'response', name: 'cancel-confirm', status: 500, req: 'req_75a6d1f2' }
       ]
     }
   }
