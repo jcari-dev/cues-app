@@ -193,7 +193,15 @@ button, input { font: inherit; color: inherit; }
   transition: transform 0.75s cubic-bezier(0.45, 0, 0.2, 1); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3)); }
 .tour-caption { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
   padding: 12px 20px; border-radius: 999px; background: var(--text); color: #ffffff; font-weight: 600; box-shadow: var(--shadow-lift); text-align: center; }
-.tour-caption:empty { display: none; }
+.tour-box { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%); width: min(560px, calc(100vw - 32px));
+  padding: 16px 20px; border-radius: 14px; background: var(--text); color: #ffffff; box-shadow: var(--shadow-lift); }
+.tour-box p { margin: 0 0 12px; font-weight: 600; line-height: 1.45; }
+.tour-nav { display: flex; align-items: center; gap: 8px; }
+.tour-nav span { margin-right: auto; font-size: 13px; opacity: 0.7; }
+.tour-nav button { border: 0; border-radius: 8px; padding: 6px 14px; font: inherit; font-weight: 700; color: #ffffff;
+  background: rgba(255, 255, 255, 0.14); cursor: pointer; }
+.tour-nav button:last-child { background: var(--brand); }
+.tour-nav button:disabled { opacity: 0.4; cursor: default; }
 .tour-start { border: 0; font: inherit; font-weight: 700; cursor: pointer; background: var(--brand); }
 .tour-start:hover { background: var(--brand-hover); }
 
