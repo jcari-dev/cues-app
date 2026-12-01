@@ -124,6 +124,16 @@ public class LedgerService {
     }
 
     @Transactional(readOnly = true)
+    public List<FailureGroup> failures(Instant since, int limit) {
+        return repository.failures(since, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<String> lastClickLabel(String tag, Instant since) {
+        return repository.lastClickLabel(tag, since);
+    }
+
+    @Transactional(readOnly = true)
     public boolean hasAccount(String account) {
         return repository.head(account).isPresent();
     }

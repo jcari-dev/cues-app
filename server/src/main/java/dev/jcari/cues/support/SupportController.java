@@ -8,6 +8,8 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -27,11 +29,19 @@ class SupportController {
     private static final int MAX_DAYS = 366;
 
     private final TrailService trails;
+    private final Alerts alerts;
     private final Clock clock;
 
-    SupportController(TrailService trails, Clock clock) {
+    SupportController(TrailService trails, Alerts alerts, Clock clock) {
         this.trails = trails;
+        this.alerts = alerts;
         this.clock = clock;
+    }
+
+    /** Actions that failed for customers in the last 7 days, across all accounts. */
+    @GetMapping("/alerts")
+    Map<String, List<Alerts.Alert>> alerts() {
+        return Map.of("alerts", alerts.recent());
     }
 
     /**

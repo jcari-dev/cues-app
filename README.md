@@ -39,6 +39,8 @@ docker compose --profile https up -d --build
 
 Link to an account from your help desk with `https://your-cues-server/support/?account=ACCOUNT_ID`. Add `&from=2026-11-01&to=2026-11-30` for a date range. Open it as a link in a new tab. The support view refuses to load inside a frame, so it cannot sit in a help desk sidebar.
 
+The support view's start screen lists actions that failed for customers in the last 7 days, across all accounts: server errors (5xx) and requests that got no answer. Refusals (4xx) are left out, since the customer's input is often the reason. Each entry opens the latest account it happened to. The list shows account ids, so prefer opaque ids over emails.
+
 ## Adding Cues to your app
 
 ### 1. Allow your site

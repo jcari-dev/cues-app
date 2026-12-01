@@ -149,6 +149,39 @@ class LedgerRepository {
                 .single();
     }
 
+    /**
+     * Failed responses since {@code since} across all accounts, grouped by tag, with no-answer
+     * failures (status 0) kept apart from server errors. Most customers first.
+     */
+    List<FailureGroup> failures(Instant since, int limit) {
+        return jdbc.sql("""
+                        select name, count(distinct account) as accounts,
+                               min(received_at) as first_at, max(received_at) as last_at,
+                               (array_agg(account order by received_at desc))[1] as example,
+                               (array_agg(status order by received_at desc))[1] as last_status
+                        from steps
+                        where kind = 'response' and (status = 0 or status >= 500) and received_at >= :since
+                        group by name, status = 0
+                        order by accounts desc, last_at desc
+                        limit :limit
+                        """)
+                .param("since", timestamp(since))
+                .param("limit", limit)
+                .query((rs, row) -> new FailureGroup(rs.getString("name"), rs.getInt("last_status"),
+                        rs.getInt("accounts"), instant(rs, "first_at"), instant(rs, "last_at"), rs.getString("example")))
+                .list();
+    }
+
+    /** The visible text of the latest click on {@code tag} since {@code since}, if any. */
+    Optional<String> lastClickLabel(String tag, Instant since) {
+        return jdbc.sql("select label from steps where kind = 'click' and name = :tag and label is not null "
+                        + "and received_at >= :since order by received_at desc limit 1")
+                .param("tag", tag)
+                .param("since", timestamp(since))
+                .query(String.class)
+                .optional();
+    }
+
     /** Accounts whose oldest steps are older than {@code cutoff}. */
     List<String> accountsWithStepsBefore(Instant cutoff) {
         return jdbc.sql("select distinct account from steps where received_at < :cutoff")

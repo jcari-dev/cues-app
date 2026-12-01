@@ -5,7 +5,8 @@
   const els = Object.fromEntries([
     'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
-    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast'
+    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast', 'attention', 'alert-list',
+    'no-alerts'
   ].map((id) => [id, document.getElementById(id)]));
 
   const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
@@ -14,6 +15,7 @@
   const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const whenFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -267,6 +269,7 @@
   function render(trail) {
     state.trail = trail;
     els.empty.hidden = true;
+    els.attention.hidden = true;
     els.result.hidden = false;
     els['crumb-account'].textContent = trail.account;
     els['title-account'].textContent = `Account ${trail.account}`;
@@ -324,6 +327,24 @@
         els.submit.disabled = false;
         els.timeline.setAttribute('aria-busy', 'false');
       }
+    }
+  }
+
+  /** Shows failing actions across accounts on the start screen. A failure here never blocks a lookup. */
+  async function loadAlerts() {
+    try {
+      const response = await fetch('/api/support/alerts', { headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const { alerts } = await response.json();
+      els['alert-list'].replaceChildren(...alerts.map((alert) => el('li', null,
+        el('a', { class: 'attention-item', href: `?account=${encodeURIComponent(alert.example)}`, 'data-tone': alert.tone },
+          el('b', null, alert.title),
+          el('span', null, alert.detail),
+          el('span', { class: 'meta' }, `Latest ${whenFormat.format(new Date(alert.lastAt))}. Open account ${alert.example}`)))));
+      els['no-alerts'].hidden = alerts.length > 0;
+      els.attention.hidden = !els.result.hidden;
+    } catch {
+      // The start screen still works without alerts.
     }
   }
 
@@ -388,5 +409,7 @@
     els.from.value = state.from = initial.get('from') || '';
     els.to.value = state.to = initial.get('to') || '';
     load();
+  } else {
+    loadAlerts();
   }
 })();

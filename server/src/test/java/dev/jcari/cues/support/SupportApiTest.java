@@ -54,6 +54,31 @@ class SupportApiTest extends IntegrationTest {
     }
 
     @Test
+    void alertsGroupFailuresAcrossAccounts() throws Exception {
+        for (String account : new String[] {"alerts-1", "alerts-2"}) {
+            mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
+                    .content(batch(account, "visit-" + account,
+                            click(1, "alert-pay", "Pay now"),
+                            response(2, "alert-pay", 503, "req_pay"),
+                            click(3, "alert-save", "Save card"),
+                            response(4, "alert-save", 0, "req_save"),
+                            click(5, "alert-refused", "Apply code"),
+                            response(6, "alert-refused", 422, "req_code"))));
+        }
+
+        mvc.perform(get("/api/support/alerts")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/support/alerts").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].title").value("“Pay now” failed for 2 customers"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].detail").value("The server failed. Latest error: 503."))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].example").value("alerts-2"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].title").value("“Save card” got no answer for 2 customers"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].detail").value("The browser got no reply."))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].tone").value("warn"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-refused')]").isEmpty());
+    }
+
+    @Test
     void repeatedViewsAreLoggedOnce() throws Exception {
         for (int i = 0; i < 3; i++) {
             mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").with(httpBasic(REP, REP_PASSWORD)))
