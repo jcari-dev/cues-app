@@ -27,6 +27,14 @@ class CuesTokenTest {
         assertEquals(NOW.plusSeconds(3600), claims.expiresAt());
     }
 
+    /** The worked example in docs/protocol.md, which the Node, Python and PHP snippets there reproduce. */
+    @Test
+    void matchesTheDocumentedExample() {
+        String token = new CuesToken("test-signing-secret-test-signing-secret").sign("demo-4812", Instant.ofEpochSecond(1800000000L));
+
+        assertEquals("v1.ZGVtby00ODEyCjE4MDAwMDAwMDA.TPiGlcGilTfcRmmGCma6Eio-3Z7-OPqlMSIWCrUynRA", token);
+    }
+
     @Test
     void expiredTokenIsRejected() {
         String token = tokens.sign("4812", NOW.plusSeconds(60));

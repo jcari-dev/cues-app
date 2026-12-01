@@ -23,19 +23,21 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 Requires Docker with Compose.
 
 ```sh
-cp .env.example .env
-# Fill in every secret in .env. Generate each one with: openssl rand -hex 32
-# Set CUES_DEMO=true for four sample accounts.
+./setup.sh            # Windows: powershell -ExecutionPolicy Bypass -File setup.ps1
 docker compose up -d --build
 ```
 
-Open http://localhost:8080 and sign in with `CUES_ADMIN_USER` and `CUES_ADMIN_PASSWORD`. With demo data on, try the accounts `demo-4812`, `demo-2291`, `demo-7350` and `demo-3377`.
+The setup script creates `.env` with fresh secrets and never overwrites an existing one. The database keeps the password from its first start, so if you recreate `.env`, run `docker compose down -v` first (this deletes stored data). Set `CUES_DEMO=true` in `.env` for four sample accounts.
+
+Open http://localhost:8080 and sign in with `CUES_ADMIN_USER` and `CUES_ADMIN_PASSWORD` from `.env`. With demo data on, try the accounts `demo-4812`, `demo-2291`, `demo-7350` and `demo-3377`.
 
 To serve Cues on a public domain with automatic HTTPS, set `CUES_DOMAIN` and start the `https` profile:
 
 ```sh
 docker compose --profile https up -d --build
 ```
+
+Link to an account from your help desk with `https://your-cues-server/support/?account=ACCOUNT_ID`. Add `&from=2026-11-01&to=2026-11-30` for a date range. Open it as a link in a new tab. The support view refuses to load inside a frame, so it cannot sit in a help desk sidebar.
 
 ## Adding Cues to your app
 
@@ -45,14 +47,14 @@ Set `CUES_ALLOWED_ORIGINS` to the sites that may send steps, for example `https:
 
 ### 2. Hand the browser a signed token
 
-Your backend signs a short-lived token for the signed-in account. The browser can never pick its own account.
+Your backend signs a short-lived token for the signed-in account. The browser can never pick its own account. Give your backend `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from `.env`, and keep both out of the browser.
 
 ```java
 CuesClient cues = new CuesClient(URI.create("https://cues.example.com"), serverKey, signingSecret);
 String token = cues.tokenFor(account.id(), Duration.ofHours(12));
 ```
 
-Without the Java SDK, the token format is documented in [docs/protocol.md](docs/protocol.md) and is a few lines of HMAC in any language.
+For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/protocol.md#token). It comes with a worked example to check your own against.
 
 ### 3. Add the script tag and tag the actions that matter
 
