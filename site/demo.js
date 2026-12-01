@@ -69,6 +69,9 @@
     }
     const label = `“${last.label || last.name}”`;
     const response = steps.find((step) => step.kind === 'response' && step.name === last.name && step.seq > last.seq);
+    if (!response && left && last.name === 'cancel-subscription') {
+      return { tone: 'unclear', title: `Clicked ${label}, but never confirmed.`, detail: 'No steps after the cancel screen, so the cancellation never went through.' };
+    }
     if (!response) {
       return last.name === 'cancel-confirm'
         ? { tone: 'unclear', title: `Clicked ${label}. No answer from the server yet.`, detail: 'Waiting for the server.' }
@@ -117,6 +120,7 @@
     if (reached === 3) return { state: 'done', reached, failed, status: 'Done, 3 of 3' };
     if (failed) return { state: 'fail', reached, failed, status: `Failed at step ${reached} of 3` };
     if (back) return { state: 'stopped', reached, failed, status: `Went back at step ${reached} of 3` };
+    if (left) return { state: 'stopped', reached, failed, status: `Stopped at step ${reached} of 3` };
     return { state: 'active', reached, failed, status: `Step ${reached} of 3` };
   }
 
@@ -131,7 +135,14 @@
     });
   }
 
+  // The customer closed the tab and nothing came after: the demo's stand-in for 30 quiet minutes.
+  let leftAt = null;
+  let left = false;
+  let latest = { steps: [], chain: { intact: true, checked: 0 } };
+
   function render({ steps, chain }) {
+    latest = { steps, chain };
+    left = leftAt !== null && !steps.some((step) => step.kind === 'click' && step.at > leftAt);
     const ordered = steps.slice().sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
     $('timeline').replaceChildren(...ordered.map((step) => {
       const view = describe(step);
@@ -141,6 +152,7 @@
         el('span', { class: 'what' }, view.what),
         view.tag || el('span'));
     }));
+    $('timeline').scrollTop = $('timeline').scrollHeight;
 
     const v = verdict(steps, chain);
     const box = $('verdict');
@@ -176,8 +188,20 @@
     $('app-message').hidden = true;
     $('plan-state').textContent = 'Active';
     delete $('plan-state').dataset.state;
+    $('tab-closed').hidden = true;
     hint('cancel');
   }
+
+  $('close-tab').addEventListener('click', () => {
+    window.cues.flush();
+    leftAt = new Date().toISOString();
+    $('tab-note').textContent = 'The customer closed the tab.';
+    $('tab-closed').hidden = false;
+    hint(null);
+    render(latest);
+  });
+
+  $('tab-closed').addEventListener('click', resetApp);
 
   $('cancel').addEventListener('click', () => {
     $('step-cancel').hidden = true;
@@ -214,8 +238,9 @@
     } finally {
       button.disabled = false;
       window.cues.flush();
-      // On narrow screens the console sits below the app, so bring the result into view.
-      if (window.matchMedia('(max-width: 900px)').matches) {
+      // On narrow screens the console sits below the app. Scroll to it only for the visitor's
+      // own clicks: the autoplay never moves the page.
+      if (!playing && window.matchMedia('(max-width: 900px)').matches) {
         setTimeout(() => $('console').scrollIntoView({ behavior: 'smooth', block: 'start' }), 400);
       }
     }
@@ -270,8 +295,9 @@
   function yourTurn() {
     $('your-turn').hidden = false;
     hint(null);
-    const save = document.querySelector('[data-mode="ok"]');
-    if (save.getAttribute('aria-checked') !== 'true') save.classList.add('hint');
+    $('next').classList.add('call');
+    // Dock the invite to the bottom of the screen instead of scrolling the page to it.
+    $('next').parentElement.classList.add('docked');
   }
 
   async function autoplay() {
@@ -290,12 +316,17 @@
     aimAt('cancel');
     await sleep(850); if (!alive()) return;
     await press('cancel'); if (!alive()) return;
-    await sleep(900); if (!alive()) return;
-    aimAt('confirm');
+    // The customer skims the confirmation and closes the tab, thinking it is done.
+    await sleep(1400); if (!alive()) return;
+    aimAt('close-tab');
     await sleep(850); if (!alive()) return;
-    await press('confirm');
-    await confirming;
-    await sleep(700); if (!alive()) return;
+    await press('close-tab'); if (!alive()) return;
+    cursor.classList.remove('shown');
+    await sleep(1800); if (!alive()) return;
+    $('tab-note').textContent = 'Ten days later, the plan renews: $14.99 charged.';
+    await sleep(2200); if (!alive()) return;
+    $('tab-note').textContent = 'They email support: “I cancelled! Why was I charged?”';
+    await sleep(1600); if (!alive()) return;
     stopAutoplay();
     yourTurn();
   }
@@ -303,16 +334,14 @@
   // Capture phase, so the visitor's own click takes over before any button acts on it.
   document.addEventListener('click', (event) => {
     if (event.isTrusted && playing) stopAutoplay();
-    if (event.isTrusted && event.target.closest('[data-mode="ok"]')) {
-      event.target.closest('[data-mode="ok"]').classList.remove('hint');
-    }
   }, true);
 
   $('reset').addEventListener('click', async () => {
     stopAutoplay();
+    $('next').parentElement.classList.remove('docked');
     tampered = false;
+    leftAt = null;
     setMode('fail');
-    document.querySelector('[data-mode="ok"]').classList.remove('hint');
     resetApp();
     await server.reset();
     autoplay();
@@ -323,6 +352,6 @@
   resetApp();
   server.signToken().then((token) => {
     window.cues.setToken(token);
-    autoplay();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) autoplay();
   });
 })();

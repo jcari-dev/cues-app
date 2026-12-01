@@ -6,7 +6,7 @@
 // It must load before cues.js, because the script keeps the fetch it finds when it starts.
 (function () {
   const encoder = new TextEncoder();
-  const ACCOUNT = '4812';
+  const ACCOUNT = '5120';
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const ledger = [];
   const listeners = [];

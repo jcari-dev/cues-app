@@ -189,6 +189,14 @@ button, input { font: inherit; color: inherit; }
 
 .toast { position: fixed; right: 24px; bottom: 24px; background: var(--text); color: #ffffff; padding: 10px 14px; border-radius: 8px; box-shadow: var(--shadow-lift); font-weight: 600; }
 
+.tour-cursor { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; transform: translate(70vw, 60vh);
+  transition: transform 0.75s cubic-bezier(0.45, 0, 0.2, 1); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3)); }
+.tour-caption { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  padding: 12px 20px; border-radius: 999px; background: var(--text); color: #ffffff; font-weight: 600; box-shadow: var(--shadow-lift); text-align: center; }
+.tour-caption:empty { display: none; }
+.tour-start { border: 0; font: inherit; font-weight: 700; cursor: pointer; background: var(--brand); }
+.tour-start:hover { background: var(--brand-hover); }
+
 @media (max-width: 1100px) {
   .columns { grid-template-columns: minmax(0, 1fr); }
 }

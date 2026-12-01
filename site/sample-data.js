@@ -30,6 +30,11 @@ window.cuesSample = {
     }
   },
 
+  // Server events that are not part of a journey, in plain words.
+  events: {
+    'renewal-charged': 'Charged the monthly renewal, $14.99'
+  },
+
   pages: {
     '/account': 'Account overview',
     '/account/plan': 'Subscription settings',
@@ -39,15 +44,15 @@ window.cuesSample = {
 
   alerts: [
     {
-      account: '4812',
+      account: '3377',
       title: 'Confirm cancellation is failing',
-      detail: '37 customers since 2:10 PM, 12% of attempts. Server error 500.',
+      detail: '37 customers since 2:10 PM today. The server answers with error 500.',
       tone: 'fail'
     },
     {
       account: '2291',
       title: 'Card saves are not reaching the server',
-      detail: '18 customers today stopped at step 2 of 3.',
+      detail: '18 customers since yesterday. The request gets no answer.',
       tone: 'warn'
     }
   ],
@@ -56,18 +61,12 @@ window.cuesSample = {
     '4812': {
       name: 'Plus plan',
       since: 'Customer since March 2024',
+      // Started cancelling, never confirmed, then got charged at renewal and emailed support.
       steps: [
-        { at: '2026-11-18T14:10:02', kind: 'view', name: '/account/billing' },
-        { at: '2026-11-18T14:10:09', kind: 'click', name: 'card-edit', label: 'Update card' },
-        { at: '2026-11-18T14:11:40', kind: 'view', name: '/help' },
-        { at: '2026-11-20T19:53:50', kind: 'view', name: '/account/plan' },
-        { at: '2026-11-20T19:54:02', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
-        { at: '2026-11-20T19:54:09', kind: 'click', name: 'cancel-confirm', label: 'Confirm cancellation' },
-        { at: '2026-11-20T19:54:10', kind: 'response', name: 'cancel-confirm', status: 500, req: 'req_75a6d1f2' },
-        { at: '2026-11-20T19:56:31', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
-        { at: '2026-11-20T19:56:36', kind: 'click', name: 'cancel-confirm', label: 'Confirm cancellation' },
-        { at: '2026-11-20T19:56:36', kind: 'event', source: 'server', name: 'cancellation-saved', req: 'req_cdf95b0f' },
-        { at: '2026-11-20T19:56:37', kind: 'response', name: 'cancel-confirm', status: 200, req: 'req_cdf95b0f' }
+        { at: '2026-11-18T19:53:50', kind: 'view', name: '/account/plan' },
+        { at: '2026-11-18T19:54:02', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
+        { at: '2026-11-18T19:54:31', kind: 'view', name: '/account' },
+        { at: '2026-11-28T06:00:04', kind: 'event', source: 'server', name: 'renewal-charged', req: 'req_9c41e2a7' }
       ]
     },
     '2291': {
@@ -96,11 +95,12 @@ window.cuesSample = {
     '3377': {
       name: 'Plus plan',
       since: 'Customer since October 2025',
+      // Confirmed the cancellation, but the server failed. One of the customers in the first alert.
       steps: [
-        { at: '2026-11-26T11:41:00', kind: 'view', name: '/account/plan' },
-        { at: '2026-11-26T11:41:06', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
-        { at: '2026-11-26T11:41:07', kind: 'gap', missing: 2 },
-        { at: '2026-11-26T11:41:30', kind: 'view', name: '/account' }
+        { at: '2026-11-30T15:02:00', kind: 'view', name: '/account/plan' },
+        { at: '2026-11-30T15:02:06', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
+        { at: '2026-11-30T15:02:11', kind: 'click', name: 'cancel-confirm', label: 'Confirm cancellation' },
+        { at: '2026-11-30T15:02:12', kind: 'response', name: 'cancel-confirm', status: 500, req: 'req_75a6d1f2' }
       ]
     }
   }

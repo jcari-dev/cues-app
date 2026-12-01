@@ -94,10 +94,6 @@
           }
           continue;
         }
-        if (step.kind === 'gap' && active) {
-          active.indexes.push(index);
-          active.missing = (active.missing || 0) + step.missing;
-        }
       }
     });
 
@@ -143,7 +139,7 @@
     const name = latest.journey.name;
     const same = attempts.filter((a) => a.key === latest.key);
     const earlierFailure = same.slice(0, -1).find((a) => a.outcome === 'failed');
-    const when = timeFormat.format(new Date(latest.endedAt));
+    const when = shortFormat.format(new Date(latest.endedAt));
 
     if (latest.outcome === 'completed') {
       const lastSays = latest.journey.steps[latest.journey.steps.length - 1].says;
@@ -163,11 +159,12 @@
       };
     }
     const reachedSays = latest.journey.steps[latest.reached - 1].says;
+    const next = latest.journey.steps[latest.reached];
     return {
       tone: 'unclear',
       title: `${name}: stopped after step ${latest.reached} of ${latest.journey.steps.length}.`,
-      detail: `${reachedSays} at ${timeFormat.format(new Date(latest.startedAt))}, then nothing more.`
-        + (latest.missing ? ` ${latest.missing} steps are missing here, often an ad blocker or a dropped connection.` : '')
+      detail: `${reachedSays} on ${shortFormat.format(new Date(latest.endedAt))}, then nothing more. `
+        + `“${next.says}” never happened.`
     };
   }
 
@@ -202,7 +199,7 @@
   // Rendering
 
   function renderJourneys() {
-    const cards = state.attempts.slice().reverse().map((attempt) => {
+    const cards = state.attempts.map((attempt) => {
       const total = attempt.journey.steps.length;
       const bars = attempt.journey.steps.map((_, i) => {
         const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
@@ -253,7 +250,9 @@
       }
       if (step.kind === 'response') continue;
       const last = segments[segments.length - 1];
-      if (last && last.type === 'browse' && Date.parse(step.at) - Date.parse(last.end) < ABANDON_AFTER_MS) {
+      if (step.kind === 'event') {
+        segments.push({ type: 'browse', label: 'Server', items: [step], start: step.at, end: step.at });
+      } else if (last && last.type === 'browse' && !last.label && Date.parse(step.at) - Date.parse(last.end) < ABANDON_AFTER_MS) {
         last.items.push(step);
         last.end = step.at;
       } else {
@@ -315,9 +314,6 @@
         notes,
         extra.length ? el('span', { class: 'beat-extra' }, extra) : null,
         reached && last ? last.at : null));
-      if (attempt.missing && i === attempt.reached - 1) {
-        beats.push(beat('gap', '!', `${attempt.missing} steps missing`, ['Often an ad blocker or a dropped connection'], null, null));
-      }
     });
     return el('li', { class: 'story', 'data-outcome': attempt.outcome },
       el('div', { class: 'story-head' },
@@ -331,7 +327,7 @@
     switch (step.kind) {
       case 'view': return data.pages[step.name] || step.name;
       case 'click': return `Clicked “${step.label || step.name}”`;
-      case 'gap': return `${step.missing} steps missing`;
+      case 'event': return data.events[step.name] || step.name;
       default: return step.name;
     }
   }
@@ -340,7 +336,7 @@
     const crumbs = segment.items.map((step) => el('span', { class: 'crumb' },
       crumbText(step), el('time', null, timeFormat.format(new Date(step.at)))));
     return el('li', { class: 'browse' },
-      el('span', { class: 'browse-label' }, 'Browsing'),
+      el('span', { class: 'browse-label' }, segment.label || 'Browsing'),
       crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));
   }
 
