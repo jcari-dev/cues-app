@@ -15,7 +15,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | `server` | Java 21 and Spring Boot service: ingest API, hash chain, Postgres storage, support view |
 | `script` | The browser script, plain JavaScript with no dependencies, under 5 KB gzipped |
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
-| `docs` | The wire protocol |
+| `docs` | The wire protocol, running Cues, and the roadmap |
 | `site` | A static demo page that runs the real script against a simulated server. Serve the repository root and open `site/index.html`. |
 
 ## Quick start
@@ -40,6 +40,10 @@ docker compose --profile https up -d --build
 Link to an account from your help desk with `https://your-cues-server/support/?account=ACCOUNT_ID`. Add `&from=2026-11-01&to=2026-11-30` for a date range. Open it as a link in a new tab. The support view refuses to load inside a frame, so it cannot sit in a help desk sidebar.
 
 The support view's start screen lists actions that failed for customers in the last 7 days, across all accounts: server errors (5xx) and requests that got no answer. Refusals (4xx) are left out, since the customer's input is often the reason. Each entry opens the latest account it happened to. The list shows account ids, so prefer opaque ids over emails.
+
+During a dispute, **Hold for dispute** on a trail keeps its old steps from being deleted until a rep releases the hold. Both actions are recorded in the trail. A hold does not bring back steps already deleted.
+
+To back up, restore, upgrade or erase a customer, see [docs/operations.md](docs/operations.md).
 
 ## Adding Cues to your app
 
@@ -163,17 +167,16 @@ Each account's steps form a SHA-256 hash chain. The support view checks the chai
 
 - No input values and no keystrokes. Clicks record only the tag and the visible text of the tagged element, so keep personal details out of tagged buttons. Field changes record only the tag and the field's name, never its value or its label text.
 - Labels and paths are cleaned on the server: emails become `[email]`, runs of six or more digits become `[number]`, path segments holding an email, a UUID or six or more digits become `:email`, `:id` or `:num`, and query strings are dropped.
-- Steps are deleted after `CUES_RETENTION_DAYS` (90 by default). The chain stays verifiable after pruning.
+- Steps are deleted after `CUES_RETENTION_DAYS` (90 by default), unless the account is on hold. The chain stays verifiable after pruning.
 - Every time a rep opens a trail, that access is recorded in the same trail.
 
 The privacy tests plant real-looking emails, card-like numbers and query strings, then scan every stored column to prove none survive.
 
 ## Limits
 
-- Tamper evidence catches edits made after the fact. It does not stop someone with full database access from rewriting an entire chain and its head. Anchoring chain heads outside the database is planned.
+- Tamper evidence catches edits made after the fact. It does not stop someone with full database access from rewriting an entire chain and its head. Keeping copies of the chain heads with someone independent would.
 - Plain HTML form posts are not linked to clicks, because the page unloads before the answer arrives.
 - Dates written in labels are masked as `[number]`.
-- Retention does not yet hold trails with an open dispute.
 
 ## Development
 

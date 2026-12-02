@@ -35,7 +35,9 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, CuesProperties properties) throws Exception {
         http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**", "/demo/api/**"))
+                // Another site can send neither a PUT nor a DELETE without a CORS preflight, and no
+                // origin is allowed on /api, so holds need no token.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**", "/demo/api/**", "/api/support/accounts/*/hold"))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/v1/**", "/cues.js", "/healthz", "/error").permitAll()

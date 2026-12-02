@@ -6,7 +6,7 @@
     'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
     'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast', 'attention', 'alert-list',
-    'no-alerts', 'recent', 'recent-list'
+    'no-alerts', 'recent', 'recent-list', 'hold', 'hold-text'
   ].map((id) => [id, document.getElementById(id)]));
 
   const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
@@ -100,7 +100,7 @@
         };
       }
       case 'access':
-        return { main: ['Trail viewed by ', el('b', null, entry.name)] };
+        return { main: [el('b', null, entry.name), `: ${entry.label}`] };
       case 'gap':
         return {
           tone: 'hold',
@@ -304,6 +304,10 @@
     const intact = trail.chain.intact;
     els['chain-pill'].dataset.intact = String(intact);
     els['chain-pill'].textContent = intact ? 'Evidence intact' : 'Integrity check failed';
+    els.hold.hidden = trail.chain.intact && trail.chain.checked === 0;
+    els.hold.textContent = trail.hold ? 'Release hold' : 'Hold for dispute';
+    els['hold-text'].textContent = trail.hold
+      ? `On hold by ${trail.hold.by} since ${shortDay.format(new Date(trail.hold.at))}` : '';
     els.chain.dataset.intact = String(intact);
     els.chain.textContent = intact
       ? 'No step has been changed, removed or reordered since it was recorded.'
@@ -423,6 +427,23 @@
     state.all = !state.all;
     els.all.setAttribute('aria-pressed', String(state.all));
     if (state.trail) renderTimeline();
+  });
+
+  els.hold.addEventListener('click', async () => {
+    if (!state.trail) return;
+    const held = Boolean(state.trail.hold);
+    els.hold.disabled = true;
+    try {
+      const response = await fetch(`/api/support/accounts/${encodeURIComponent(state.trail.account)}/hold`,
+        { method: held ? 'DELETE' : 'PUT' });
+      if (!response.ok) throw new Error();
+      toast(held ? 'Hold released' : 'On hold: old steps will be kept');
+      await load();
+    } catch {
+      toast('The hold was not changed. Try again.');
+    } finally {
+      els.hold.disabled = false;
+    }
   });
 
   els.copy.addEventListener('click', async () => {

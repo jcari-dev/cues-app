@@ -1,6 +1,7 @@
 package dev.jcari.cues.support;
 
 import dev.jcari.cues.ledger.ChainCheck;
+import dev.jcari.cues.ledger.Hold;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +9,7 @@ import java.util.Map;
 /**
  * Everything the support view shows for one account and date range.
  *
+ * @param hold who keeps this trail from being deleted by retention, or null
  * @param total how many entries the range holds before search and filters
  */
 public record Trail(
@@ -16,6 +18,7 @@ public record Trail(
         Instant to,
         Summary summary,
         ChainCheck chain,
+        Hold hold,
         List<JourneyAttempt> journeys,
         List<Entry> entries,
         int total) {

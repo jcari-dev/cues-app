@@ -85,7 +85,7 @@ public class LedgerService {
 
     /**
      * Deletes steps received before {@code cutoff}, oldest first, and remembers the last deleted hash
-     * so the remaining chain still verifies.
+     * so the remaining chain still verifies. Accounts on hold are skipped.
      *
      * When several servers run, only the one holding the retention lock prunes; the others skip.
      *
@@ -98,7 +98,9 @@ public class LedgerService {
         }
         int pruned = 0;
         for (String account : repository.accountsWithStepsBefore(cutoff)) {
-            repository.lockHead(account);
+            if (repository.lockHead(account).hold() != null) {
+                continue;
+            }
             Optional<Step> last = repository.lastStepBefore(account, cutoff);
             if (last.isPresent()) {
                 repository.prune(account, last.get().seq(), last.get().hash());
@@ -106,6 +108,24 @@ public class LedgerService {
             }
         }
         return pruned;
+    }
+
+    /**
+     * Puts an account's trail on hold, or releases it, and records who did it in the trail.
+     * Nothing happens when it is already in that state.
+     */
+    @Transactional
+    public void hold(String account, boolean held, NewStep record, Instant at) {
+        if ((repository.lockHead(account).hold() != null) == held) {
+            return;
+        }
+        repository.setHold(account, held ? new Hold(record.name(), at) : null);
+        append(account, List.of(record), at);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Hold> holdOn(String account) {
+        return repository.head(account).map(LedgerRepository.Head::hold);
     }
 
     @Transactional(readOnly = true)

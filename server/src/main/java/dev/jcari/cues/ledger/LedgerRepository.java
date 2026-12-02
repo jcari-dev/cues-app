@@ -2,6 +2,7 @@ package dev.jcari.cues.ledger;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -23,9 +24,12 @@ class LedgerRepository {
     private static final String STEP_COLUMNS = "account, seq, uid, source, kind, name, label, visit, visit_n, "
             + "status, request_id, detail, client_time, received_at, prev_hash, hash";
 
+    private static final String HEAD_COLUMNS = "seq, hash, pruned_seq, pruned_hash, held_by, held_at";
+
     private static final RowMapper<Step> STEP = LedgerRepository::mapStep;
     private static final RowMapper<Head> HEAD = (rs, row) -> new Head(
-            rs.getLong("seq"), rs.getBytes("hash"), rs.getLong("pruned_seq"), rs.getBytes("pruned_hash"));
+            rs.getLong("seq"), rs.getBytes("hash"), rs.getLong("pruned_seq"), rs.getBytes("pruned_hash"),
+            rs.getString("held_by") == null ? null : new Hold(rs.getString("held_by"), instant(rs, "held_at")));
 
     private final JdbcClient jdbc;
 
@@ -33,7 +37,6 @@ class LedgerRepository {
         this.jdbc = jdbc;
     }
 
-    /** Returns the account's chain head, creating it if needed, and locks it until the transaction ends. */
     /**
      * Takes the retention lock for the current transaction, or returns false if another server
      * already holds it. Postgres releases it when the transaction ends.
@@ -45,6 +48,7 @@ class LedgerRepository {
                 .single();
     }
 
+    /** Returns the account's chain head, creating it if needed, and locks it until the transaction ends. */
     Head lockHead(String account) {
         jdbc.sql("""
                 insert into chain_heads (account, seq, hash, pruned_seq, pruned_hash)
@@ -54,14 +58,14 @@ class LedgerRepository {
                 .param("account", account)
                 .param("genesis", HashChain.GENESIS)
                 .update();
-        return jdbc.sql("select seq, hash, pruned_seq, pruned_hash from chain_heads where account = :account for update")
+        return jdbc.sql("select " + HEAD_COLUMNS + " from chain_heads where account = :account for update")
                 .param("account", account)
                 .query(HEAD)
                 .single();
     }
 
     Optional<Head> head(String account) {
-        return jdbc.sql("select seq, hash, pruned_seq, pruned_hash from chain_heads where account = :account")
+        return jdbc.sql("select " + HEAD_COLUMNS + " from chain_heads where account = :account")
                 .param("account", account)
                 .query(HEAD)
                 .optional();
@@ -106,6 +110,15 @@ class LedgerRepository {
                 .param("account", account)
                 .param("seq", seq)
                 .param("hash", hash)
+                .update();
+    }
+
+    /** Puts the account on hold, or releases it when {@code hold} is null. */
+    void setHold(String account, Hold hold) {
+        jdbc.sql("update chain_heads set held_by = :by, held_at = :at where account = :account")
+                .param("account", account)
+                .param("by", hold == null ? null : hold.by(), Types.VARCHAR)
+                .param("at", hold == null ? null : timestamp(hold.at()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .update();
     }
 
@@ -260,6 +273,6 @@ class LedgerRepository {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    record Head(long seq, byte[] hash, long prunedSeq, byte[] prunedHash) {
+    record Head(long seq, byte[] hash, long prunedSeq, byte[] prunedHash, Hold hold) {
     }
 }

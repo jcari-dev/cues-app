@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** Builds the support view for one account and records that a rep looked at it. */
@@ -42,9 +43,7 @@ public class TrailService {
     }
 
     public Trail trail(TrailQuery query, String rep) {
-        if (!CuesToken.ACCOUNT_PATTERN.matcher(query.account()).matches()) {
-            throw ApiException.badRequest("Account ids are 1-64 letters, digits, '_', '.', ':' or '-'.");
-        }
+        requireAccountId(query.account());
         if (query.search() != null && query.search().length() > MAX_SEARCH_CHARS) {
             throw ApiException.badRequest("Search text can be at most " + MAX_SEARCH_CHARS + " characters.");
         }
@@ -66,7 +65,17 @@ public class TrailService {
         if (query.problemsOnly()) {
             entries = entries.stream().filter(Trail.Entry::problem).toList();
         }
-        return new Trail(query.account(), query.from(), query.to(), summary, chain, journeys, entries, total);
+        return new Trail(query.account(), query.from(), query.to(), summary, chain,
+                ledger.holdOn(query.account()).orElse(null), journeys, entries, total);
+    }
+
+    /** Keeps an account's trail from being deleted by retention, or lets retention delete it again. */
+    public void hold(String account, boolean held, String rep) {
+        requireAccountId(account);
+        if (!ledger.hasAccount(account)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "No trail is recorded for this account.");
+        }
+        ledger.hold(account, held, accessStep(rep, held ? "Put this trail on hold" : "Released the hold"), clock.instant());
     }
 
     /** The accounts this rep opened lately, from the access log, latest first. */
@@ -81,9 +90,18 @@ public class TrailService {
                 .map(last -> last.isAfter(now.minus(ACCESS_LOG_INTERVAL)))
                 .orElse(false);
         if (!recent) {
-            NewStep access = new NewStep("access:" + UUID.randomUUID(), Source.SYSTEM, Kind.ACCESS, name,
-                    "Viewed this trail", null, null, null, null, null, null);
-            ledger.append(account, List.of(access), now);
+            ledger.append(account, List.of(accessStep(rep, "Viewed this trail")), now);
+        }
+    }
+
+    private static NewStep accessStep(String rep, String what) {
+        return new NewStep("access:" + UUID.randomUUID(), Source.SYSTEM, Kind.ACCESS, Sanitizer.label(rep),
+                what, null, null, null, null, null, null);
+    }
+
+    private static void requireAccountId(String account) {
+        if (!CuesToken.ACCOUNT_PATTERN.matcher(account).matches()) {
+            throw ApiException.badRequest("Account ids are 1-64 letters, digits, '_', '.', ':' or '-'.");
         }
     }
 
