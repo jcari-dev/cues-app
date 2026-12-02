@@ -17,6 +17,8 @@ public final class Sanitizer {
     static final int MAX_LABEL = 80;
     static final int MAX_VALUE = 200;
 
+    /** The patterns below are slow on very long text, and no more than this can end up stored. */
+    private static final int MAX_SCAN = 1000;
     private static final int MIN_DIGITS = 6;
     private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
@@ -68,7 +70,7 @@ public final class Sanitizer {
         if (raw == null) {
             return null;
         }
-        String text = CONTROL.matcher(raw).replaceAll(" ");
+        String text = CONTROL.matcher(truncate(raw, MAX_SCAN)).replaceAll(" ");
         text = SPACES.matcher(text).replaceAll(" ").strip();
         text = EMAIL.matcher(text).replaceAll("[email]");
         text = NUMBER_RUN.matcher(text).replaceAll(match -> countDigits(match.group()) >= MIN_DIGITS

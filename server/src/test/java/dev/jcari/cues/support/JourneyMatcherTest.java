@@ -152,6 +152,55 @@ class JourneyMatcherTest {
     }
 
     @Test
+    void aServerEventThatArrivesBeforeTheBrowsersStepsStillCompletes() {
+        event("cancellation-saved", "req_1", 10);
+        click("cancel-subscription", 2);
+        click("cancel-confirm", 9);
+        response("cancel-confirm", 200, "req_1", 10);
+
+        assertEquals("completed", match(31 * 60).getFirst().outcome());
+    }
+
+    @Test
+    void aServerEventCompletesTheAttemptWithItsRequestId() {
+        click("cancel-subscription", 0);
+        click("cancel-confirm", 5);
+        response("cancel-confirm", 200, "req_a", 6);
+        event("cancellation-saved", "req_b", 66);
+        click("cancel-subscription", 60);
+        click("cancel-confirm", 65);
+        response("cancel-confirm", 200, "req_b", 66);
+
+        assertEquals(List.of("not-saved", "completed"), match(31 * 60).stream().map(JourneyAttempt::outcome).toList());
+    }
+
+    @Test
+    void aSaveWhoseAnswerNeverReachedTheBrowserCompletesAndKeepsTheFailure() {
+        event("cancellation-saved", "req_1", 10);
+        click("cancel-subscription", 2);
+        click("cancel-confirm", 9);
+        response("cancel-confirm", 0, null, 20);
+
+        List<JourneyAttempt> attempts = match(60);
+
+        assertEquals("completed", attempts.getFirst().outcome());
+        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), attempts);
+        assertEquals("ok", summary.tone());
+        assertTrue(summary.detail().endsWith("Before that, the browser reported that the request never reached the server."), summary.detail());
+    }
+
+    @Test
+    void aSaveLongBeforeOrAfterAnAttemptDoesNotCompleteIt() {
+        event("cancellation-saved", "req_old", 0);
+        click("cancel-subscription", 100);
+        click("cancel-confirm", 105);
+        response("cancel-confirm", 500, "req_new", 106);
+        event("cancellation-saved", "req_later", 106 + 31 * 60);
+
+        assertEquals("failed", match(120 * 60).getFirst().outcome());
+    }
+
+    @Test
     void gapsInsideAnAttemptAreCounted() {
         click("cancel-subscription", 0);
         entries.add(new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(),

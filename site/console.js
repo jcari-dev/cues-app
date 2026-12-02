@@ -399,7 +399,7 @@
     history.replaceState(null, '', `#${id}`);
 
     $('title').textContent = `Account ${id}`;
-    $('subtitle').textContent = `Last activity ${shortFormat.format(new Date(state.steps[state.steps.length - 1].at))}`;
+    renderHold();
     $('verdict').dataset.tone = state.verdict.tone;
     $('verdict-icon').textContent = { ok: '✓', fail: '!', unclear: '?' }[state.verdict.tone];
     $('verdict-title').textContent = state.verdict.title;
@@ -483,9 +483,28 @@
       "Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
       + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
       + 'Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. '
+      + "Browser times come from the customer's device, or from the server when the device's clock was more than 5 minutes off. "
       + 'Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.');
     return lines.join('\n') + '\n';
   }
+
+  // Holds live in memory here; the server stores them and records them in the trail.
+  const holds = new Map();
+
+  function renderHold() {
+    const held = holds.get(state.account);
+    $('hold').textContent = held ? 'Release hold' : 'Hold for dispute';
+    $('subtitle').textContent = `Last activity ${shortFormat.format(new Date(state.steps[state.steps.length - 1].at))}`
+      + (held ? `. On hold by Dana since ${shortFormat.format(held)}` : '');
+  }
+
+  $('hold').addEventListener('click', () => {
+    const held = holds.has(state.account);
+    if (held) holds.delete(state.account);
+    else holds.set(state.account, new Date());
+    renderHold();
+    toast(held ? 'Hold released' : 'On hold: old steps will be kept');
+  });
 
   $('export').addEventListener('click', () => {
     const url = URL.createObjectURL(new Blob([recordText()], { type: 'text/plain' }));

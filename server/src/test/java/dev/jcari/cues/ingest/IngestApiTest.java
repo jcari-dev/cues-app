@@ -1,5 +1,8 @@
 package dev.jcari.cues.ingest;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -8,12 +11,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.jcari.cues.IntegrationTest;
 import dev.jcari.cues.client.CuesToken;
+import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 class IngestApiTest extends IntegrationTest {
+
+    @Autowired
+    private RateLimiter limiter;
 
     private static MockHttpServletRequestBuilder steps(String body) {
         return post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN).content(body);
@@ -86,7 +94,32 @@ class IngestApiTest extends IntegrationTest {
         }
         mvc.perform(steps(batch("ingest-6", "visit-ingest-6", many))).andExpect(status().isPayloadTooLarge());
         mvc.perform(steps(batch("ingest-6", "visit-ingest-6", click(1, "Not A Tag", "x")))).andExpect(status().isBadRequest());
+        mvc.perform(steps("x".repeat(64 * 1024 + 1))).andExpect(status().isPayloadTooLarge());
+        mvc.perform(steps("{}").header("Transfer-Encoding", "chunked")).andExpect(status().isLengthRequired());
         mvc.perform(steps("not json")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aBackdatedClickGetsTheServersTime() throws Exception {
+        long yesterday = Instant.now().minusSeconds(20 * 3600).toEpochMilli();
+        mvc.perform(steps(batch("ingest-8", "visit-ingest-8", "{\"n\":1,\"id\":\"backdated1\",\"t\":" + yesterday
+                + ",\"kind\":\"click\",\"name\":\"cancel-confirm\"}"))).andExpect(status().isOk());
+
+        assertEquals(0, jdbc.sql("select count(*) from steps where account = 'ingest-8' and client_time is not null")
+                .query(Integer.class).single());
+    }
+
+    @Test
+    void oneAccountCannotFillTheLedger() throws Exception {
+        for (int i = 0; i < RateLimiter.STEPS_PER_DAY / 50; i++) {
+            assertTrue(limiter.tryAcquireSteps("ingest-9", 50));
+        }
+        mvc.perform(steps(batch("ingest-9", "visit-ingest-9", view(1, "/")))).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void longLabelsAreCleanedQuickly() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> Sanitizer.label("a".repeat(64_000)));
     }
 
     @Test

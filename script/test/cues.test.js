@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanPath, cleanLabel, createRecorder, clickTarget, fieldLabel } = require('../src/cues.js');
+const { cleanPath, cleanLabel, createRecorder, clickTarget, clickLabel, fieldLabel } = require('../src/cues.js');
 
 test('cleanPath keeps only safe path segments', () => {
   assert.equal(cleanPath('/account/plan?email=jo@example.com#top'), '/account/plan');
@@ -253,8 +253,19 @@ test('a click on a field that takes input is not recorded as a click', () => {
   assert.equal(clickTarget(submit), submit);
   const button = element({ attrs: tagged });
   assert.equal(clickTarget(button), button);
+  assert.equal(clickTarget(element({ tag: 'LABEL', attrs: tagged })), null);
   assert.equal(clickTarget(element()), null);
   assert.equal(clickTarget(null), null);
+});
+
+test('a click never records what was typed', () => {
+  const custom = { ...element({ tag: 'SL-INPUT' }), value: 'typed-secret' };
+  assert.equal(clickLabel({ ...custom, innerText: '', querySelector: () => null }), '');
+  const editor = { ...element({ tag: 'DIV', text: 'typed-secret' }), querySelector: () => null };
+  assert.equal(clickLabel({ ...editor, isContentEditable: true }), null);
+  assert.equal(clickLabel({ ...editor, querySelector: () => ({}) }), null);
+  assert.equal(clickLabel({ ...editor, innerText: 'Cancel subscription' }), 'Cancel subscription');
+  assert.equal(clickLabel({ ...element({ tag: 'INPUT', type: 'submit' }), value: 'Pay now' }), 'Pay now');
 });
 
 test('a changed field is named without its value or its own label text', () => {

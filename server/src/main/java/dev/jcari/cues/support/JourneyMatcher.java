@@ -4,8 +4,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Groups one account's timeline into attempts at each journey, using fixed rules:
@@ -15,7 +17,9 @@ import java.util.Map;
  *   <li>clicking the failed step again reopens the same attempt and counts another try;</li>
  *   <li>it ends after 30 quiet minutes or when the journey starts over: as "not-saved" when the server
  *   accepted the last request but the server step that should follow was never recorded, otherwise as
- *   "abandoned".</li>
+ *   "abandoned";</li>
+ *   <li>a server event belongs to the request whose id it carries, whichever arrives first, since the
+ *   browser sends its steps seconds later. Without a matching id, the attempt it falls in by time gets it.</li>
  * </ul>
  */
 final class JourneyMatcher {
@@ -34,7 +38,7 @@ final class JourneyMatcher {
         List<Attempt> attempts = new ArrayList<>();
         Map<String, Attempt> open = new HashMap<>();
 
-        for (Trail.Entry entry : entries) {
+        for (Trail.Entry entry : besideTheirRequest(entries)) {
             for (Journey journey : journeys) {
                 Attempt current = open.get(journey.id());
                 if (current != null && Duration.between(current.lastAt(), entry.at()).compareTo(ABANDON_AFTER) > 0) {
@@ -95,10 +99,70 @@ final class JourneyMatcher {
                 }
             }
         }
+        claimServerSteps(attempts, entries, open);
         for (Attempt attempt : List.copyOf(open.values())) {
             attempt.outcome = Duration.between(attempt.lastAt(), now).compareTo(ABANDON_AFTER) > 0 ? attempt.quietOutcome() : "in-progress";
         }
         return attempts.stream().map(Attempt::toResult).toList();
+    }
+
+    /** The entries with each server event moved to just before the browser's answer to the same request. */
+    private static List<Trail.Entry> besideTheirRequest(List<Trail.Entry> entries) {
+        Set<String> answered = new HashSet<>();
+        Map<String, List<Trail.Entry>> events = new HashMap<>();
+        for (Trail.Entry entry : entries) {
+            if (entry.requestId() == null) {
+                continue;
+            }
+            if ("response".equals(entry.kind())) {
+                answered.add(entry.requestId());
+            } else if ("event".equals(entry.kind())) {
+                events.computeIfAbsent(entry.requestId(), id -> new ArrayList<>()).add(entry);
+            }
+        }
+        List<Trail.Entry> ordered = new ArrayList<>(entries.size());
+        for (Trail.Entry entry : entries) {
+            boolean moved = "event".equals(entry.kind()) && answered.contains(entry.requestId());
+            if (moved) {
+                continue;
+            }
+            if ("response".equals(entry.kind()) && entry.requestId() != null && events.containsKey(entry.requestId())) {
+                ordered.addAll(events.remove(entry.requestId()));
+            }
+            ordered.add(entry);
+        }
+        return ordered;
+    }
+
+    /** Gives an attempt that waits for a server event the first one, by time, that no attempt has. */
+    private static void claimServerSteps(List<Attempt> attempts, List<Trail.Entry> entries, Map<String, Attempt> open) {
+        Set<Long> claimed = new HashSet<>();
+        attempts.forEach(attempt -> attempt.entries.forEach(entry -> claimed.add(entry.seq())));
+        for (int i = 0; i < attempts.size(); i++) {
+            Attempt attempt = attempts.get(i);
+            List<Journey.Step> steps = attempt.journey.steps();
+            Instant from = attempt.entries.getFirst().at();
+            Instant until = attempt.lastAt().plus(ABANDON_AFTER);
+            for (Attempt later : attempts.subList(i + 1, attempts.size())) {
+                Instant started = later.entries.getFirst().at();
+                if (later.journey == attempt.journey && started.isBefore(until)) {
+                    until = started;
+                }
+            }
+            for (Trail.Entry entry : entries) {
+                if (attempt.reached < steps.size() && steps.get(attempt.reached).server() != null
+                        && steps.get(attempt.reached).matches(entry) && !claimed.contains(entry.seq())
+                        && !entry.at().isBefore(from) && entry.at().isBefore(until)) {
+                    claimed.add(entry.seq());
+                    attempt.add(entry);
+                    attempt.reached++;
+                    if (attempt.reached == steps.size()) {
+                        attempt.outcome = "completed";
+                        open.remove(attempt.journey.id(), attempt);
+                    }
+                }
+            }
+        }
     }
 
     static boolean isFailure(Trail.Entry entry) {

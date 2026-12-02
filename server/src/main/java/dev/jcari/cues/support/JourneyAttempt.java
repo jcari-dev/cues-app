@@ -28,8 +28,16 @@ public record JourneyAttempt(
         List<Long> seqs,
         List<Beat> beats) {
 
-    /** Why an attempt failed. {@code status} 0 means the request never reached the server. */
+    /**
+     * Why an attempt failed, or what the browser reported before the server recorded the result after
+     * all. {@code status} 0 means the request never reached the server.
+     */
     public record Failure(int status, String requestId, String reason) {
+
+        /** Said of a completed attempt, so an earlier failure is not hidden. */
+        String earlier() {
+            return " Before that, the browser reported that " + reason + ".";
+        }
     }
 
     /**

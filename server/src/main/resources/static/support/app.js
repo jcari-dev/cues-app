@@ -432,6 +432,7 @@
   els.hold.addEventListener('click', async () => {
     if (!state.trail) return;
     const held = Boolean(state.trail.hold);
+    if (held && !confirm('Release the hold? Steps past the retention period are then deleted for good.')) return;
     els.hold.disabled = true;
     try {
       const response = await fetch(`/api/support/accounts/${encodeURIComponent(state.trail.account)}/hold`,

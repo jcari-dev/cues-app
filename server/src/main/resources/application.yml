@@ -5,6 +5,10 @@ spring:
     url: ${CUES_DB_URL:jdbc:postgresql://localhost:5432/cues}
     username: ${CUES_DB_USER:cues}
     password: ${CUES_DB_PASSWORD:}
+  jdbc:
+    template:
+      # Lets a long trail be read in chunks.
+      fetch-size: 500
   main:
     banner-mode: off
 

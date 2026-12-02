@@ -6,17 +6,24 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Appends steps to per-account hash chains and checks that stored chains are unchanged. */
 @Service
 public class LedgerService {
 
     private final LedgerRepository repository;
+    private final TransactionTemplate ownTransaction;
 
-    LedgerService(LedgerRepository repository) {
+    LedgerService(LedgerRepository repository, PlatformTransactionManager transactions) {
         this.repository = repository;
+        this.ownTransaction = new TransactionTemplate(transactions);
+        this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -63,19 +70,21 @@ public class LedgerService {
         long expectedSeq = head.prunedSeq() + 1;
         byte[] previous = head.prunedHash();
         int checked = 0;
-        for (Step step : repository.allSteps(account)) {
-            if (step.seq() != expectedSeq) {
-                return ChainCheck.broken(checked, expectedSeq, "Step " + expectedSeq + " is missing.");
+        try (Stream<Step> steps = repository.allSteps(account)) {
+            for (Step step : (Iterable<Step>) steps::iterator) {
+                if (step.seq() != expectedSeq) {
+                    return ChainCheck.broken(checked, expectedSeq, "Step " + expectedSeq + " is missing.");
+                }
+                if (!Arrays.equals(step.prevHash(), previous)) {
+                    return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " no longer links to the step before it.");
+                }
+                if (!Arrays.equals(HashChain.hash(step), step.hash())) {
+                    return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " was changed after it was recorded.");
+                }
+                previous = step.hash();
+                expectedSeq++;
+                checked++;
             }
-            if (!Arrays.equals(step.prevHash(), previous)) {
-                return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " no longer links to the step before it.");
-            }
-            if (!Arrays.equals(HashChain.hash(step), step.hash())) {
-                return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " was changed after it was recorded.");
-            }
-            previous = step.hash();
-            expectedSeq++;
-            checked++;
         }
         if (expectedSeq - 1 != head.seq() || !Arrays.equals(previous, head.hash())) {
             return ChainCheck.broken(checked, expectedSeq, "Steps after " + (expectedSeq - 1) + " were removed.");
@@ -87,6 +96,7 @@ public class LedgerService {
      * Deletes steps received before {@code cutoff}, oldest first, and remembers the last deleted hash
      * so the remaining chain still verifies. Accounts on hold are skipped.
      *
+     * Each account is pruned in its own transaction, so its customer is blocked only briefly.
      * When several servers run, only the one holding the retention lock prunes; the others skip.
      *
      * @return how many accounts were pruned
@@ -98,16 +108,20 @@ public class LedgerService {
         }
         int pruned = 0;
         for (String account : repository.accountsWithStepsBefore(cutoff)) {
-            if (repository.lockHead(account).hold() != null) {
-                continue;
-            }
-            Optional<Step> last = repository.lastStepBefore(account, cutoff);
-            if (last.isPresent()) {
-                repository.prune(account, last.get().seq(), last.get().hash());
+            if (Boolean.TRUE.equals(ownTransaction.execute(status -> pruneAccount(account, cutoff)))) {
                 pruned++;
             }
         }
         return pruned;
+    }
+
+    private boolean pruneAccount(String account, Instant cutoff) {
+        if (repository.lockHead(account).hold() != null) {
+            return false;
+        }
+        Optional<Step> last = repository.lastStepBefore(account, cutoff);
+        last.ifPresent(step -> repository.prune(account, step.seq(), step.hash()));
+        return last.isPresent();
     }
 
     /**
@@ -139,8 +153,8 @@ public class LedgerService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<Instant> lastAccess(String account, String rep) {
-        return repository.lastAccess(account, rep);
+    public Optional<Instant> lastAccess(String account, String rep, String label) {
+        return repository.lastAccess(account, rep, label);
     }
 
     @Transactional(readOnly = true)

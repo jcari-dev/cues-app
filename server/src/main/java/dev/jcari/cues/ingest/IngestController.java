@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.jcari.cues.web.ApiException;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,8 +16,6 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RestController
 @RequestMapping("/v1")
 class IngestController {
-
-    private static final int MAX_BODY_CHARS = 64 * 1024;
 
     private final IngestService ingest;
     private final ObjectMapper json;
@@ -35,9 +32,6 @@ class IngestController {
     @PostMapping(path = "/steps", consumes = {MediaType.TEXT_PLAIN_VALUE, MediaType.APPLICATION_JSON_VALUE})
     Map<String, Integer> steps(@RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin,
             @RequestBody String body) {
-        if (body.length() > MAX_BODY_CHARS) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "A batch can be at most 64 KB.");
-        }
         BrowserBatch batch;
         try {
             batch = json.readValue(body, BrowserBatch.class);

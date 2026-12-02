@@ -12,6 +12,7 @@
   var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
   var FIELD = /^(INPUT|SELECT|TEXTAREA)$/;
   var BUTTON_TYPE = /^(button|submit|reset|image)$/;
+  var EDITABLE = '[contenteditable]:not([contenteditable="false"])';
   var CHOICE = /^(radio|checkbox)$/;
   var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   var CONTROL = /[\u0000-\u001f\u007f]/g;
@@ -172,10 +173,21 @@
     };
   }
 
-  /** The tagged element a click belongs to. A field that takes input is left to the change listener. */
+  /**
+   * The tagged element a click belongs to. A field that takes input is left to the change listener,
+   * and a label is skipped because its text can be the answer.
+   */
   function clickTarget(element) {
     var target = element && element.closest && element.closest('[data-cues]');
-    return target && !(FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type)) ? target : null;
+    return target && target.tagName !== 'LABEL'
+      && !(FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type)) ? target : null;
+  }
+
+  /** The visible text of a clicked element, unless the customer can type in it. */
+  function clickLabel(target) {
+    if (target.getAttribute('aria-label')) return target.getAttribute('aria-label');
+    if (target.tagName === 'INPUT') return target.value;
+    return target.isContentEditable || target.querySelector(EDITABLE) ? null : target.innerText;
   }
 
   /**
@@ -307,7 +319,7 @@
       var target = clickTarget(event.target);
       if (!target) return;
       action(String(target.getAttribute('data-cues')).toLowerCase(),
-        target.getAttribute('aria-label') || target.innerText || target.value);
+        clickLabel(target));
     }, true);
 
     // A tagged form field the customer changed: only that it changed, never the value.
@@ -340,7 +352,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = {
       VERSION: VERSION, cleanPath: cleanPath, cleanLabel: cleanLabel, createRecorder: createRecorder,
-      clickTarget: clickTarget, fieldLabel: fieldLabel
+      clickTarget: clickTarget, clickLabel: clickLabel, fieldLabel: fieldLabel
     };
   } else if (global.document) {
     install();

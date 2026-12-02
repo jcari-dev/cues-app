@@ -1,5 +1,6 @@
 package dev.jcari.cues.config;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -16,6 +18,7 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -33,11 +36,13 @@ class SecurityConfig {
             + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, CuesProperties properties) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, CuesProperties properties, Clock clock) throws Exception {
         http
-                // Another site can send neither a PUT nor a DELETE without a CORS preflight, and no
-                // origin is allowed on /api, so holds need no token.
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/v1/**", "/demo/api/**", "/api/support/accounts/*/hold"))
+                // The support API changes things only with PUT and DELETE. Another site can send neither
+                // without a CORS preflight, and no origin is allowed on /api. Keep POST out of /api.
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new SignInLimit(clock), BasicAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/v1/**", "/cues.js", "/healthz", "/error").permitAll()

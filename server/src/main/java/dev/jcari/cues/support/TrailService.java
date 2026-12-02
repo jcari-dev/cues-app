@@ -29,6 +29,8 @@ public class TrailService {
 
     /** A rep who keeps a trail open while searching is logged once, not on every keystroke. */
     static final Duration ACCESS_LOG_INTERVAL = Duration.ofMinutes(10);
+    static final String VIEWED = "Viewed this trail";
+    static final String DOWNLOADED = "Downloaded the record";
     static final int MAX_SEARCH_CHARS = 100;
     static final int MAX_RECENT = 8;
 
@@ -69,6 +71,15 @@ public class TrailService {
                 ledger.holdOn(query.account()).orElse(null), journeys, entries, total);
     }
 
+    /** The trail for a downloaded record. Every download is recorded. */
+    public Trail record(TrailQuery query, String rep) {
+        Trail trail = trail(query, rep);
+        if (ledger.hasAccount(query.account())) {
+            ledger.append(query.account(), List.of(accessStep(rep, DOWNLOADED)), clock.instant());
+        }
+        return trail;
+    }
+
     /** Keeps an account's trail from being deleted by retention, or lets retention delete it again. */
     public void hold(String account, boolean held, String rep) {
         requireAccountId(account);
@@ -86,11 +97,11 @@ public class TrailService {
     private void logAccess(String account, String rep) {
         String name = Sanitizer.label(rep);
         Instant now = clock.instant();
-        boolean recent = ledger.lastAccess(account, name)
+        boolean recent = ledger.lastAccess(account, name, VIEWED)
                 .map(last -> last.isAfter(now.minus(ACCESS_LOG_INTERVAL)))
                 .orElse(false);
         if (!recent) {
-            ledger.append(account, List.of(accessStep(rep, "Viewed this trail")), now);
+            ledger.append(account, List.of(accessStep(rep, VIEWED)), now);
         }
     }
 

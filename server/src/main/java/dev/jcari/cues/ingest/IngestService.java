@@ -33,7 +33,7 @@ public class IngestService {
     private static final Pattern VISIT = Pattern.compile("[A-Za-z0-9_-]{8,40}");
     private static final Pattern STEP_ID = Pattern.compile("[A-Za-z0-9_-]{6,40}");
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
-    private static final Duration CLOCK_TOLERANCE = Duration.ofDays(1);
+    private static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private final CuesProperties properties;
     private final CuesToken tokens;
@@ -86,6 +86,9 @@ public class IngestService {
         }
         if (steps.size() > MAX_STEPS) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "A batch can hold at most " + MAX_STEPS + " steps.");
+        }
+        if (!limiter.tryAcquireSteps(account, steps.size())) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many steps for this account today.");
         }
         List<NewStep> clean = new ArrayList<>(steps.size());
         for (BrowserStep step : steps) {
@@ -174,7 +177,10 @@ public class IngestService {
         return value != null && REQUEST_ID.matcher(value).matches() ? value : null;
     }
 
-    /** Ignores browser clocks that are off by more than a day; the server's receive time is kept either way. */
+    /**
+     * Ignores a browser time that is more than a few minutes off, so a customer cannot backdate a
+     * click. The server's receive time is used instead.
+     */
     private static Instant clientTime(Long epochMillis, Instant now) {
         if (epochMillis == null) {
             return null;

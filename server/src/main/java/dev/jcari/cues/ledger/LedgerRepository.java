@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -122,11 +123,12 @@ class LedgerRepository {
                 .update();
     }
 
-    List<Step> allSteps(String account) {
+    /** Every stored step in order, read in chunks. Close the stream, inside a transaction. */
+    Stream<Step> allSteps(String account) {
         return jdbc.sql("select " + STEP_COLUMNS + " from steps where account = :account order by seq")
                 .param("account", account)
                 .query(STEP)
-                .list();
+                .stream();
     }
 
     List<Step> steps(String account, Instant from, Instant to) {
@@ -154,8 +156,10 @@ class LedgerRepository {
                 .list());
     }
 
-    Optional<Instant> lastAccess(String account, String rep) {
-        return jdbc.sql("select max(received_at) from steps where account = :account and kind = 'access' and name = :rep")
+    Optional<Instant> lastAccess(String account, String rep, String label) {
+        return jdbc.sql("select max(received_at) from steps where account = :account and kind = 'access' "
+                        + "and name = :rep and label = :label")
+                .param("label", label)
                 .param("account", account)
                 .param("rep", rep)
                 .query((rs, row) -> Optional.ofNullable(instant(rs, 1)))

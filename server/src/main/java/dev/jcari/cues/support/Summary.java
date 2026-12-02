@@ -108,7 +108,8 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         return switch (latest.outcome()) {
             case "completed" -> new Verdict("ok",
                     name + ": completed" + (same.size() > 1 ? " on attempt " + same.size() : "") + ".",
-                    lastBeat.says() + " " + when + (lastBeat.server() ? ", recorded by the server" : "") + request + ".");
+                    lastBeat.says() + " " + when + (lastBeat.server() ? ", recorded by the server" : "") + request + "."
+                            + (latest.failure() != null ? latest.failure().earlier() : ""));
             case "failed" -> {
                 JourneyAttempt.Failure failure = latest.failure();
                 String failedRequest = failure.requestId() != null ? " (request " + failure.requestId() + ")" : "";

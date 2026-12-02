@@ -1,6 +1,6 @@
 # Running Cues
 
-Run these in the folder with `docker-compose.yml`. Each works in PowerShell, Bash and sh.
+Run these in the folder with `docker-compose.yml`. Each works in PowerShell, Bash and sh. In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first.
 
 ## Back up
 

@@ -2,6 +2,7 @@ package dev.jcari.cues.support;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +13,7 @@ import dev.jcari.cues.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 class SupportApiTest extends IntegrationTest {
 
@@ -32,6 +34,28 @@ class SupportApiTest extends IntegrationTest {
         mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").with(httpBasic(REP, "wrong-password")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void guessingPasswordsIsCutOffForThatAddressOnly() throws Exception {
+        String path = "/api/support/recent";
+        for (int i = 0; i < 20; i++) {
+            mvc.perform(get(path).with(from("203.0.113.9")).with(httpBasic(REP, "wrong-password"))).andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get(path).with(from("203.0.113.9")).with(httpBasic(REP, REP_PASSWORD))).andExpect(status().isTooManyRequests());
+        mvc.perform(get(path).with(httpBasic(REP, REP_PASSWORD))).andExpect(status().isOk());
+    }
+
+    @Test
+    void signingInStartsNoSession() throws Exception {
+        assertNull(mvc.perform(get("/api/support/recent")).andReturn().getRequest().getSession(false));
+    }
+
+    private static RequestPostProcessor from(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
     }
 
     @Test

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subscription settings</title>
+  <link rel="icon" href="data:,">
+  <script src="{{CUES_URL}}/cues.js" integrity="{{integrity}}" crossorigin="anonymous"
+          data-api="{{CUES_URL}}" data-token="{{token}}" defer></script>
+</head>
+<body>
+  <h1>Subscription settings</h1>
+  <p id="status" role="status">Monthly plan, active.</p>
+  <button id="cancel" data-cues="cancel-subscription">Cancel subscription</button>
+
+  <form id="survey" hidden>
+    <fieldset>
+      <legend>Why are you leaving?</legend>
+      <label><input type="radio" name="reason" value="price" data-cues="cancel-survey" required> Too expensive</label>
+      <label><input type="radio" name="reason" value="unused" data-cues="cancel-survey"> Not using it enough</label>
+      <label><input type="radio" name="reason" value="missing" data-cues="cancel-survey"> Missing something I need</label>
+    </fieldset>
+    <button data-cues="cancel-confirm">Confirm cancellation</button>
+  </form>
+
+  <script>
+    const message = document.getElementById('status');
+    const cancel = document.getElementById('cancel');
+    const survey = document.getElementById('survey');
+
+    function showCancelled() {
+      message.textContent = 'Your subscription is cancelled.';
+      cancel.hidden = survey.hidden = true;
+    }
+    if ({{cancelled}}) showCancelled();
+
+    cancel.addEventListener('click', () => { survey.hidden = false; });
+
+    survey.addEventListener('submit', async event => {
+      event.preventDefault();
+      const reason = new FormData(survey).get('reason');
+      try {
+        const response = await fetch('/account/cancel', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ reason }),
+        });
+        if (!response.ok) throw new Error(`Cancel answered ${response.status}`);
+        showCancelled();
+      } catch {
+        message.textContent = 'Something went wrong. Your subscription is still active.';
+      }
+    });
+  </script>
+</body>
+</html>

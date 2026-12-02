@@ -23,7 +23,7 @@ v1.ZGVtby00ODEyCjE4MDAwMDAwMDA.TPiGlcGilTfcRmmGCma6Eio-3Z7-OPqlMSIWCrUynRA
 Node:
 
 ```js
-const crypto = require('node:crypto');
+const crypto = require('node:crypto'); // in an ES module: import crypto from 'node:crypto';
 
 function cuesToken(account, secret, hours = 12) {
   const expires = Math.floor(Date.now() / 1000 + hours * 3600);
@@ -82,7 +82,7 @@ Java: use `CuesToken` from `sdk-java`.
 | `steps` | 1 to 50 steps. |
 | `n` | Step number within the visit, from 1. A missing number is shown as a gap. |
 | `id` | 6 to 40 of `A-Z a-z 0-9 _ -`. Unique within the visit. Resending the same id is ignored, so retries are safe. |
-| `t` | Client time in epoch milliseconds. Ignored if it is more than a day from server time. |
+| `t` | Client time in epoch milliseconds. Ignored if it is more than 5 minutes from server time, and the receive time is used instead. |
 | `kind` | `view`, `click`, `change` or `response`. A `change` says a tagged form field changed; it never carries the value. |
 | `name` | For a view, the page path. Otherwise the tag: 1 to 64 of `a-z 0-9 . _ -`, starting with a letter or digit. |
 | `label` | Optional. For a click, the visible text of the clicked element. For a change, the field's name, such as its `aria-label`. |
@@ -123,8 +123,9 @@ Errors answer with `{"error": "a sentence saying what to fix"}`.
 | 400 | The batch is invalid. | Drops it and logs the reason in debug mode. |
 | 401 | The token is missing, invalid or expired. | Stops sending and keeps steps until `cues.setToken` is called. |
 | 403 | The origin is not allowed, or no origins are configured. | Stops sending. |
-| 413 | More than 50 steps in one batch. | Not sent by the script. |
-| 429 | More than 120 batches a minute for one account. | Retries after 2, 4 and 8 seconds, then drops the batch. |
+| 411 | The body has no `Content-Length`. | Not sent by the script. |
+| 413 | More than 50 steps in one batch, or more than 64 KB. | Not sent by the script. |
+| 429 | More than 120 batches a minute or 2,000 steps a day for one account. | Retries after 2, 4 and 8 seconds, then drops the batch. |
 | 5xx | The server failed. | Same as 429. |
 
 ## Hash chain

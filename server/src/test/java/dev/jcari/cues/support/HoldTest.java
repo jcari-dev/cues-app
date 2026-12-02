@@ -1,5 +1,6 @@
 package dev.jcari.cues.support;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -7,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,6 +45,9 @@ class HoldTest extends IntegrationTest {
         mvc.perform(get("/api/support/accounts/hold-1/trail").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(jsonPath("$.hold.by").value(REP))
                 .andExpect(jsonPath("$.entries[?(@.label == 'Put this trail on hold')].name").value(REP));
+
+        mvc.perform(get("/api/support/accounts/hold-1/record").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(content().string(containsString("| Cues | rep: Put this trail on hold")));
 
         mvc.perform(delete(PATH).with(httpBasic(SECOND_REP, SECOND_REP_PASSWORD))).andExpect(status().isNoContent());
         ledger.prune(cutoff);

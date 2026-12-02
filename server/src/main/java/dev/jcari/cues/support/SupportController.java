@@ -96,7 +96,7 @@ class SupportController {
             @RequestParam(defaultValue = "UTC") String tz,
             Principal rep) {
         TrailService.TrailQuery query = query(account, from, to, null, false, tz);
-        String text = DisputeRecord.text(trails.trail(query, rep.getName()), query.zone(), clock.instant(), rep.getName());
+        String text = DisputeRecord.text(trails.record(query, rep.getName()), query.zone(), clock.instant(), rep.getName());
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION,

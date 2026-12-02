@@ -46,7 +46,7 @@ final class DisputeRecord {
         lines.add("");
         lines.add("TIMELINE (" + zone.getId() + ")");
         for (Trail.Entry entry : trail.entries()) {
-            if (!"access".equals(entry.kind())) {
+            if (!TrailService.VIEWED.equals(entry.label()) && !TrailService.DOWNLOADED.equals(entry.label())) {
                 lines.add(TIME.withZone(zone).format(entry.at()) + " | " + who(entry) + " | " + what(entry));
             }
         }
@@ -55,6 +55,7 @@ final class DisputeRecord {
         lines.add("Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
                 + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
                 + "Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. "
+                + "Browser times come from the customer's device, or from the server when the device's clock was more than 5 minutes off. "
                 + "Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.");
         return String.join("\n", lines) + "\n";
     }
@@ -69,7 +70,8 @@ final class DisputeRecord {
         }
         JourneyAttempt latest = trail.journeys().getLast();
         return switch (latest.outcome()) {
-            case "completed" -> "Every step of \"" + latest.name() + "\" completed, and the company's server recorded the result.";
+            case "completed" -> "Every step of \"" + latest.name() + "\" completed, and the company's server recorded the result."
+                    + (latest.failure() != null ? latest.failure().earlier() : "");
             case "not-saved" -> "The server accepted \"" + latest.beats().get(latest.reached() - 1).says() + "\", but \""
                     + latest.beats().get(latest.reached()).says() + "\" was never recorded by the company's server.";
             case "failed" -> "The customer's browser reported a failure: " + latest.failure().reason()
@@ -98,6 +100,7 @@ final class DisputeRecord {
             case "response" -> answer(entry.status()) + " to " + entry.name() + request;
             case "event" -> (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : "Recorded " + entry.name())
                     + details(entry) + request;
+            case "access" -> entry.name() + ": " + entry.label();
             case "gap" -> entry.missing() + (entry.missing() == 1 ? " step" : " steps") + " missing";
             default -> entry.name();
         };
