@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanPath, cleanLabel, createRecorder } = require('../src/cues.js');
+const { cleanPath, cleanLabel, createRecorder, clickTarget, fieldLabel } = require('../src/cues.js');
 
 test('cleanPath keeps only safe path segments', () => {
   assert.equal(cleanPath('/account/plan?email=jo@example.com#top'), '/account/plan');
@@ -223,4 +223,46 @@ test('step ids are unique', () => {
 
   const ids = new Set(beacons[0].steps.map((s) => s.id));
   assert.equal(ids.size, 50);
+});
+
+function element({ tag = 'BUTTON', type, attrs = {}, text, legend, inFieldset = true } = {}) {
+  const el = {
+    tagName: tag,
+    type,
+    innerText: text,
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+    hasAttribute: (name) => name in attrs,
+    closest(selector) {
+      if (selector === '[data-cues]') return 'data-cues' in attrs ? el : null;
+      if (selector === 'fieldset' && inFieldset) {
+        return { querySelector: () => (legend === undefined ? null : { innerText: legend }) };
+      }
+      return null;
+    }
+  };
+  return el;
+}
+
+test('a click on a field that takes input is not recorded as a click', () => {
+  const tagged = { 'data-cues': 'x' };
+  assert.equal(clickTarget(element({ tag: 'INPUT', type: 'text', attrs: tagged })), null);
+  assert.equal(clickTarget(element({ tag: 'INPUT', type: 'radio', attrs: tagged })), null);
+  assert.equal(clickTarget(element({ tag: 'SELECT', attrs: tagged })), null);
+  assert.equal(clickTarget(element({ tag: 'TEXTAREA', attrs: tagged })), null);
+  const submit = element({ tag: 'INPUT', type: 'submit', attrs: tagged });
+  assert.equal(clickTarget(submit), submit);
+  const button = element({ attrs: tagged });
+  assert.equal(clickTarget(button), button);
+  assert.equal(clickTarget(element()), null);
+  assert.equal(clickTarget(null), null);
+});
+
+test('a changed field is named without its value or its own label text', () => {
+  const radio = { tag: 'INPUT', type: 'radio', text: 'Too expensive', attrs: { 'data-cues': 'reason', 'aria-label': 'Too expensive' } };
+  assert.equal(fieldLabel(element({ ...radio, legend: 'Why are you leaving?' })), 'Why are you leaving?');
+  assert.equal(fieldLabel(element({ ...radio })), null);
+  assert.equal(fieldLabel(element({ ...radio, inFieldset: false })), null);
+  assert.equal(fieldLabel(element({ ...radio, type: 'checkbox', legend: 'Topics' })), 'Topics');
+  assert.equal(fieldLabel(element({ tag: 'INPUT', type: 'text', legend: 'Card', attrs: { 'aria-label': 'Card number' } })), 'Card number');
+  assert.equal(fieldLabel(element({ tag: 'SELECT', legend: 'Plan', attrs: {} })), null);
 });

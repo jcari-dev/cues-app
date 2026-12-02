@@ -172,6 +172,24 @@
     };
   }
 
+  /** The tagged element a click belongs to. A field that takes input is left to the change listener. */
+  function clickTarget(element) {
+    var target = element && element.closest && element.closest('[data-cues]');
+    return target && !(FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type)) ? target : null;
+  }
+
+  /**
+   * The name of a changed field, never its value. Label text is skipped because it can hold the
+   * answer (a radio's "Too expensive") or user data. A radio or checkbox is named by its
+   * fieldset's legend, the question; other fields by aria-label.
+   */
+  function fieldLabel(field) {
+    if (!CHOICE.test(field.type)) return field.getAttribute('aria-label');
+    var fieldset = field.closest('fieldset');
+    var legend = fieldset && fieldset.querySelector('legend');
+    return legend ? legend.innerText : null;
+  }
+
   function install() {
     var script = global.document.currentScript;
     var data = (script && script.dataset) || {};
@@ -286,22 +304,17 @@
     }
 
     global.document.addEventListener('click', function (event) {
-      var target = event.target && event.target.closest && event.target.closest('[data-cues]');
-      if (!target || (FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type))) return;
+      var target = clickTarget(event.target);
+      if (!target) return;
       action(String(target.getAttribute('data-cues')).toLowerCase(),
         target.getAttribute('aria-label') || target.innerText || target.value);
     }, true);
 
-    // A tagged form field the customer changed: only that it changed, never the value. Label
-    // text is skipped because it can hold the answer (a radio's "Too expensive") or user data.
-    // A radio or checkbox is named by its fieldset's legend, the question; other fields by aria-label.
+    // A tagged form field the customer changed: only that it changed, never the value.
     global.document.addEventListener('change', function (event) {
       var field = event.target;
       if (!field || !FIELD.test(field.tagName) || !field.hasAttribute('data-cues')) return;
-      var legend = field.closest('fieldset');
-      legend = legend && legend.querySelector('legend');
-      action(String(field.getAttribute('data-cues')).toLowerCase(),
-        CHOICE.test(field.type) ? legend && legend.innerText : field.getAttribute('aria-label'), 'change');
+      action(String(field.getAttribute('data-cues')).toLowerCase(), fieldLabel(field), 'change');
     }, true);
 
     ['pushState', 'replaceState'].forEach(function (method) {
@@ -325,7 +338,10 @@
   }
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { VERSION: VERSION, cleanPath: cleanPath, cleanLabel: cleanLabel, createRecorder: createRecorder };
+    module.exports = {
+      VERSION: VERSION, cleanPath: cleanPath, cleanLabel: cleanLabel, createRecorder: createRecorder,
+      clickTarget: clickTarget, fieldLabel: fieldLabel
+    };
   } else if (global.document) {
     install();
   }
