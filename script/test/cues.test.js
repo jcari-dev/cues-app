@@ -162,6 +162,49 @@ test('a token set while steps wait is used right away', async () => {
   assert.equal(sent[0].token, 'token-2');
 });
 
+function tokenFor(account) {
+  return 'v1.' + Buffer.from(account + '\n1800000000').toString('base64url') + '.signature';
+}
+
+test('steps never move to another account that signs in on the same page', async () => {
+  const { clock, sent, recorder } = setup([], tokenFor('ana'));
+
+  recorder.push({ kind: 'click', name: 'pay' });
+  recorder.setToken(null);
+  recorder.push({ kind: 'click', name: 'sign-in' });
+  recorder.setToken(tokenFor('ben'));
+  recorder.push({ kind: 'view', name: '/' });
+  await clock.advance(5000);
+
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].token, tokenFor('ben'));
+  assert.deepEqual(sent[0].steps.map((s) => [s.n, s.name]), [[1, '/']]);
+});
+
+test('a switch during a send still sends steps of the new account', async () => {
+  const { clock, sent, recorder } = setup([], tokenFor('ana'));
+
+  recorder.push({ kind: 'click', name: 'pay' }, true);
+  recorder.setToken(tokenFor('ben'));
+  recorder.push({ kind: 'view', name: '/' });
+  await clock.advance(0);
+  await clock.advance(0);
+
+  assert.deepEqual(sent.map((b) => [b.token, b.steps.map((s) => s.name)]),
+    [[tokenFor('ana'), ['pay']], [tokenFor('ben'), ['/']]]);
+});
+
+test('a fresh token for the same account keeps its waiting steps', async () => {
+  const { clock, sent, recorder } = setup([], tokenFor('ana'));
+
+  recorder.push({ kind: 'click', name: 'pay' });
+  recorder.setToken(tokenFor('ana'));
+  await clock.advance(0);
+
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].steps.map((s) => s.name), ['pay']);
+});
+
 test('leaving the page sends everything by beacon', async () => {
   const { beacons, recorder } = setup();
 

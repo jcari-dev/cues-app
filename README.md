@@ -97,6 +97,8 @@ cues.flush();                               // send queued steps now
 cues.version;
 ```
 
+Every step goes to the account named in the token, never to one the browser picks. In a single-page app, call `cues.setToken` when a different person signs in. Steps the previous account had not sent yet are dropped rather than filed under the new one, and the new account starts its own visit. Steps recorded before the first sign-in go to the account that signs in. Steps recorded after one account signs out and before the next signs in are dropped too.
+
 ### Server-side events
 
 Your backend can record what it actually did. These steps carry the most weight in a dispute, because the browser cannot forge them.

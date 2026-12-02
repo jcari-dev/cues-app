@@ -59,12 +59,17 @@
     return id;
   }
 
-  /**
-   * Numbers steps, batches them and sends them with retries. Has no DOM dependencies so it can be
-   * tested on its own.
-   *
-   * options.transport: { post(url, body) -> Promise<status>, beacon(url, body) -> boolean }
-   */
+  // The account a token names. Tokens are signed, not secret.
+  function accountOf(token) {
+    try {
+      return atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')).split('\n')[0];
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Numbers, batches and sends steps with retries. No DOM, so tests can run it alone.
+  // options.transport: { post(url, body) -> Promise<status>, beacon(url, body) -> boolean }
   function createRecorder(options) {
     var endpoint = options.endpoint;
     var transport = options.transport;
@@ -74,6 +79,7 @@
     var log = options.log || function () {};
     var token = options.token;
     var visit = options.visit;
+    var owner = accountOf(token);
     var n = 0;
     var queue = [];
     var timer = null;
@@ -111,22 +117,23 @@
       }
       if (sending) return;
       var batch = queue.slice(0, MAX_BATCH);
+      var from = queue;
       sending = true;
       transport.post(endpoint, body(batch)).then(function (status) {
         sending = false;
-        handle(status, batch.length);
+        if (from === queue) handle(status, batch.length); else flush();
       });
     }
 
     function handle(status, count) {
       if (status === 401) {
         stopped = true;
-        log('The token was refused or expired. Put a fresh token on the page, then call cues.setToken(token).');
+        log('Token refused or expired. Call cues.setToken(freshToken).');
         return;
       }
       if (status === 403) {
         stopped = true;
-        log('This site is not allowed. Add its origin to CUES_ALLOWED_ORIGINS on the Cues server.');
+        log("Site not allowed. Add it to the Cues server's CUES_ALLOWED_ORIGINS.");
         return;
       }
       if (status === 0 || status === 429 || status >= 500) {
@@ -135,9 +142,9 @@
           attempt += 1;
           return;
         }
-        log('The Cues server is unreachable. Dropped ' + count + ' steps; they will show as a gap.');
+        log('Cues server unreachable. Dropped ' + count + ' steps; they show as a gap.');
       } else if (status >= 400) {
-        log('The Cues server refused a batch (' + status + '). Check the console for invalid tags.');
+        log('Batch refused (' + status + '). Check for invalid tags.');
       }
       attempt = 0;
       queue.splice(0, count);
@@ -148,6 +155,10 @@
       push: push,
       flush: flush,
       setToken: function (next) {
+        var account = accountOf(next);
+        // Another account signed in: drop the old one's unsent steps, start a new visit.
+        if (owner && next && account !== owner) { queue = []; n = 0; visit = randomId(16); }
+        owner = account || owner;
         token = next;
         stopped = false;
         attempt = 0;
@@ -172,7 +183,7 @@
     }
     var nav = global.navigator;
     if (data.respectDnt !== 'false' && (nav.globalPrivacyControl === true || nav.doNotTrack === '1')) {
-      log('The browser asks not to be tracked, so Cues records nothing.');
+      log('The browser asks not to be tracked. Recording nothing.');
       return;
     }
 
@@ -246,7 +257,7 @@
       };
     }
 
-    // Apps that send with XMLHttpRequest (axios, jQuery) are linked the same way.
+    // XMLHttpRequest (axios, jQuery) is linked the same way.
     var xhr = global.XMLHttpRequest && global.XMLHttpRequest.prototype;
     if (xhr) {
       var open = xhr.open;
@@ -259,8 +270,8 @@
         var request = this;
         var tag = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
         if (tag) {
-          // Once per send, so a reused request object never answers for an earlier click; a request
-          // the app cancelled says nothing about the server.
+          // Once per send, so a reused request never answers for an earlier click. A cancelled
+          // request says nothing about the server.
           var aborted = false;
           request.addEventListener('abort', function () { aborted = true; }, { once: true });
           request.addEventListener('loadend', function () {
