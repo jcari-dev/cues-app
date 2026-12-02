@@ -41,9 +41,11 @@
             </div>
 
             <div id="step-survey" class="confirm" hidden>
-              <p>Sorry to see you go. Why are you leaving?</p>
-              <label class="reason"><input id="reason" type="radio" name="reason"> Too expensive</label>
-              <label class="reason"><input type="radio" name="reason"> Not using it</label>
+              <fieldset class="reason-group">
+                <legend>Sorry to see you go. Why are you leaving?</legend>
+                <label class="reason"><input id="reason" type="radio" name="reason" data-cues="cancel-reason"> Too expensive</label>
+                <label class="reason"><input type="radio" name="reason" data-cues="cancel-reason"> Not using it</label>
+              </fieldset>
               <div class="app-actions">
                 <button id="survey" class="btn hint" type="button" data-cues="cancel-survey">Submit</button>
               </div>
@@ -145,9 +147,9 @@
     </section>
 
     <section class="facts" aria-label="Key facts">
-      <p><b>One script tag.</b> Under 4 KB, no dependencies.</p>
+      <p><b>One script tag.</b> Under 5 KB, no dependencies.</p>
       <p><b>Tamper-evident.</b> Every step is chained with SHA-256.</p>
-      <p><b>Private by default.</b> No typing. Only the buttons you tag and their text. Honors Do Not Track.</p>
+      <p><b>Private by default.</b> No typing. Only the buttons and fields you tag, never what was entered. Honors Do Not Track.</p>
       <p><b>Self-hosted.</b> Java and Postgres in one Docker Compose file.</p>
     </section>
   </main>

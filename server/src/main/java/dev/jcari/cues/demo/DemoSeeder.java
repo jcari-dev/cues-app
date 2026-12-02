@@ -45,7 +45,8 @@ class DemoSeeder implements ApplicationRunner {
         Trail neverConfirmed = new Trail("demo-4812", "visit4812a", today.minus(Duration.ofDays(12)).plus(Duration.ofHours(19)));
         neverConfirmed.view("/account/plan");
         neverConfirmed.click("cancel-subscription", "Cancel subscription", 12);
-        neverConfirmed.click("cancel-survey", "Submit", 17);
+        neverConfirmed.change("cancel-reason", "Sorry to see you go. Why are you leaving?", 9);
+        neverConfirmed.click("cancel-survey", "Submit", 8);
         neverConfirmed.event("renewal-charged", "req_9c41", "amount=14.99 USD", Duration.ofDays(10).toSeconds());
 
         Trail serverFailed = new Trail("demo-3377", "visit3377a", today.minus(Duration.ofDays(1)).plus(Duration.ofHours(15)));
@@ -93,6 +94,10 @@ class DemoSeeder implements ApplicationRunner {
 
         void click(String tag, String label, long afterSeconds) {
             browser(Kind.CLICK, tag, label, null, null, afterSeconds);
+        }
+
+        void change(String tag, String label, long afterSeconds) {
+            browser(Kind.CHANGE, tag, label, null, null, afterSeconds);
         }
 
         void response(String tag, int status, String requestId, long afterSeconds) {

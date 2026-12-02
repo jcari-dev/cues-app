@@ -8,6 +8,8 @@ public enum Kind {
     VIEW,
     /** A tagged element was clicked. The name is its tag. */
     CLICK,
+    /** The customer changed a tagged form field. The name is its tag; the value is never recorded. */
+    CHANGE,
     /** The server answered a request that a tagged click started. The name is the click's tag. */
     RESPONSE,
     /** The app backend recorded something only it knows. */

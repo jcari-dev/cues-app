@@ -66,7 +66,7 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
                     ? new Verdict("unclear", "No steps were recorded in this period.",
                             "Try a wider date range, or check that the page loads the Cues script.")
                     : new Verdict("unclear", "No tagged actions in this period.",
-                            "Only page views were recorded. Tag the buttons that matter with data-cues.");
+                            "Only page views and field changes were recorded. Tag the buttons that matter with data-cues.");
         }
         Step click = clicks.getLast();
         String action = "“" + (click.label() != null ? click.label() : click.name()) + "”";

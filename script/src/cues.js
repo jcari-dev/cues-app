@@ -10,6 +10,9 @@
   var RETRY_MS = [2000, 4000, 8000];
   var MIN_DIGITS = 6;
   var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  var FIELD = /^(INPUT|SELECT|TEXTAREA)$/;
+  var BUTTON_TYPE = /^(button|submit|reset|image)$/;
+  var CHOICE = /^(radio|checkbox)$/;
   var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
   var CONTROL = /[\u0000-\u001f\u007f]/g;
 
@@ -220,13 +223,13 @@
     }
 
     var lastAction = null;
-    function action(tag, label) {
+    function action(tag, label, kind) {
       if (!TAG.test(tag)) {
         log('Ignored tag "' + tag + '": use lowercase letters, digits, ".", "_" or "-".');
         return;
       }
-      lastAction = { tag: tag, at: Date.now() };
-      recorder.push({ kind: 'click', name: tag, label: cleanLabel(label) });
+      if (!kind) lastAction = { tag: tag, at: Date.now() };
+      recorder.push({ kind: kind || 'click', name: tag, label: cleanLabel(label) });
     }
 
     /** A request started within 2 seconds of a tagged click, that changes data, belongs to that click. */
@@ -284,9 +287,21 @@
 
     global.document.addEventListener('click', function (event) {
       var target = event.target && event.target.closest && event.target.closest('[data-cues]');
-      if (!target) return;
+      if (!target || (FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type))) return;
       action(String(target.getAttribute('data-cues')).toLowerCase(),
         target.getAttribute('aria-label') || target.innerText || target.value);
+    }, true);
+
+    // A tagged form field the customer changed: only that it changed, never the value. Label
+    // text is skipped because it can hold the answer (a radio's "Too expensive") or user data.
+    // A radio or checkbox is named by its fieldset's legend, the question; other fields by aria-label.
+    global.document.addEventListener('change', function (event) {
+      var field = event.target;
+      if (!field || !FIELD.test(field.tagName) || !field.hasAttribute('data-cues')) return;
+      var legend = field.closest('fieldset');
+      legend = legend && legend.querySelector('legend');
+      action(String(field.getAttribute('data-cues')).toLowerCase(),
+        CHOICE.test(field.type) ? legend && legend.innerText : field.getAttribute('aria-label'), 'change');
     }, true);
 
     ['pushState', 'replaceState'].forEach(function (method) {
@@ -303,7 +318,7 @@
       if (global.document.visibilityState === 'hidden') recorder.flush(true);
     });
 
-    api.track = action;
+    api.track = function (tag, label) { action(tag, label); };
     api.setToken = recorder.setToken;
     api.flush = function () { recorder.flush(); };
     view();

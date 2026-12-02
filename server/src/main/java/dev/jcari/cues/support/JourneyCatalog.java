@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /**
  * The journeys support sees, read once at startup from the JSON file named by
  * {@code CUES_JOURNEYS_FILE}. Without one the timeline shows plain steps; demo mode uses the
- * bundled cancel journey. The file may also name server events in plain words. A bad file stops
+ * bundled cancel journey. The file may also name server events and pages in plain words. A bad file stops
  * the server with a message that says what to fix.
  */
 @Component
@@ -25,13 +25,15 @@ public class JourneyCatalog {
 
     private final List<Journey> journeys;
     private final Map<String, String> events;
+    private final Map<String, String> pages;
 
     JourneyCatalog(ObjectMapper json, @Value("${cues.journeys-file:}") String file, @Value("${cues.demo:false}") boolean demo) {
         JourneyFile parsed = !file.isBlank() ? parse(json, () -> Files.newInputStream(Path.of(file.strip())))
                 : demo ? parse(json, () -> new ClassPathResource("demo-journeys.json").getInputStream())
-                : new JourneyFile(List.of(), Map.of());
+                : new JourneyFile(List.of(), Map.of(), Map.of());
         this.journeys = parsed.journeys();
         this.events = parsed.events();
+        this.pages = parsed.pages();
     }
 
     public List<Journey> journeys() {
@@ -41,6 +43,11 @@ public class JourneyCatalog {
     /** What a server event means in plain words, or null when the file does not say. */
     public String eventLabel(String name) {
         return events.get(name);
+    }
+
+    /** What a page is called in plain words, or null when the file does not say. */
+    public String pageName(String path) {
+        return pages.get(path);
     }
 
     interface Input {
@@ -67,7 +74,8 @@ public class JourneyCatalog {
             }
             require(journey.steps().getFirst().tag() != null, where + "must start with a tag");
         }
-        return new JourneyFile(List.copyOf(file.journeys()), file.events() == null ? Map.of() : Map.copyOf(file.events()));
+        return new JourneyFile(List.copyOf(file.journeys()), file.events() == null ? Map.of() : Map.copyOf(file.events()),
+                file.pages() == null ? Map.of() : Map.copyOf(file.pages()));
     }
 
     private static void require(boolean condition, String message) {
@@ -76,6 +84,6 @@ public class JourneyCatalog {
         }
     }
 
-    record JourneyFile(List<Journey> journeys, Map<String, String> events) {
+    record JourneyFile(List<Journey> journeys, Map<String, String> events, Map<String, String> pages) {
     }
 }

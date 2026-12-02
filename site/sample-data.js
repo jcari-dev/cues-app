@@ -60,19 +60,16 @@ window.cuesSample = {
 
   accounts: {
     '4812': {
-      name: 'Plus plan',
-      since: 'Customer since March 2024',
       // Started cancelling, never confirmed, then got charged at renewal and emailed support.
       steps: [
         { at: '2026-11-18T19:53:50', kind: 'view', name: '/account/plan' },
         { at: '2026-11-18T19:54:02', kind: 'click', name: 'cancel-subscription', label: 'Cancel subscription' },
+        { at: '2026-11-18T19:54:11', kind: 'change', name: 'cancel-reason', label: 'Why are you leaving?' },
         { at: '2026-11-18T19:54:19', kind: 'click', name: 'cancel-survey', label: 'Submit' },
         { at: '2026-11-28T06:00:04', kind: 'event', source: 'server', name: 'renewal-charged', req: 'req_9c41e2a7' }
       ]
     },
     '2291': {
-      name: 'Basic plan',
-      since: 'Customer since July 2025',
       steps: [
         { at: '2026-11-29T09:02:11', kind: 'view', name: '/account/billing' },
         { at: '2026-11-29T09:02:15', kind: 'click', name: 'card-edit', label: 'Update card' },
@@ -83,8 +80,6 @@ window.cuesSample = {
       ]
     },
     '7350': {
-      name: 'Family plan',
-      since: 'Customer since January 2023',
       steps: [
         { at: '2026-11-27T18:20:00', kind: 'view', name: '/account/plan' },
         { at: '2026-11-27T18:20:14', kind: 'click', name: 'plan-change', label: 'Switch to Family' },
@@ -94,8 +89,6 @@ window.cuesSample = {
       ]
     },
     '3377': {
-      name: 'Plus plan',
-      since: 'Customer since October 2025',
       // Confirmed the cancellation, but the server failed. One of the customers in the first alert.
       steps: [
         { at: '2026-11-30T15:02:00', kind: 'view', name: '/account/plan' },

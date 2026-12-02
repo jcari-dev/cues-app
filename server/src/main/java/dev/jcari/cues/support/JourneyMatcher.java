@@ -85,6 +85,10 @@ final class JourneyMatcher {
                     }
                     continue;
                 }
+                if ("change".equals(entry.kind()) && active != null && active == newest(open)) {
+                    active.add(entry);
+                    continue;
+                }
                 if ("gap".equals(entry.type()) && active != null) {
                     active.add(entry);
                     active.missing += entry.missing() == null ? 0 : entry.missing();
@@ -105,6 +109,17 @@ final class JourneyMatcher {
         return status == 0 ? "the request never reached the server"
                 : status < 500 ? "the server refused it with error " + status
                 : "the server failed with error " + status;
+    }
+
+    /** The open attempt that started last, so a field change belongs to one journey only. */
+    private static Attempt newest(Map<String, Attempt> open) {
+        Attempt newest = null;
+        for (Attempt attempt : open.values()) {
+            if (newest == null || attempt.entries.getFirst().at().isAfter(newest.entries.getFirst().at())) {
+                newest = attempt;
+            }
+        }
+        return newest;
     }
 
     private static Attempt lastOf(List<Attempt> attempts, Journey journey) {

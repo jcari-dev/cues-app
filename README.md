@@ -13,7 +13,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | Folder | What it is |
 | --- | --- |
 | `server` | Java 21 and Spring Boot service: ingest API, hash chain, Postgres storage, support view |
-| `script` | The browser script, plain JavaScript with no dependencies, under 4 KB gzipped |
+| `script` | The browser script, plain JavaScript with no dependencies, under 5 KB gzipped |
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `docs` | The wire protocol |
 | `site` | A static demo page that runs the real script against a simulated server. Serve the repository root and open `site/index.html`. |
@@ -79,6 +79,18 @@ curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openss
 
 Only elements with `data-cues` are recorded as clicks. A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Any such request counts, including one from a third-party script, so keep other POSTs away from the moment of a tagged click.
 
+Tag a form field to record that the customer changed it, never what they entered:
+
+```html
+<input data-cues="card-number" aria-label="Card number">
+<fieldset>
+  <legend>Why are you leaving?</legend>
+  <label><input type="radio" name="reason" data-cues="cancel-reason"> Too expensive</label>
+</fieldset>
+```
+
+Put the tag on the field itself. The timeline then shows "Changed Card number". A text field or select is named by its `aria-label`. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without one, the tag is shown. A tagged field is not recorded as a click. A field change can also be a journey step.
+
 ### Script options
 
 | Attribute | Meaning |
@@ -127,11 +139,15 @@ A journey names the steps of a task, so support reads "Cancel subscription: stop
   ],
   "events": {
     "renewal-charged": "Charged the monthly renewal"
+  },
+  "pages": {
+    "/account/plan": "Subscription settings",
+    "/orders/:num": "Order details"
   }
 }
 ```
 
-Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 4xx or 5xx error. After 30 quiet minutes it counts as stopped, or as "accepted, but never saved" when the server accepted the last request but the server event that should follow never arrived. A stopped journey names the step that was never recorded. The optional `events` map gives server events plain names on the timeline. Restart the server after changing the file.
+Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 4xx or 5xx error. After 30 quiet minutes it counts as stopped, or as "accepted, but never saved" when the server accepted the last request but the server event that should follow never arrived. A stopped journey names the step that was never recorded. The optional `events` map gives server events plain names on the timeline, and `pages` does the same for page paths as recorded, with the path still shown beside the name. Restart the server after changing the file.
 
 ## How the safeguards work
 
@@ -145,7 +161,7 @@ Each account's steps form a SHA-256 hash chain. The support view checks the chai
 
 ## Privacy rules
 
-- No input values and no keystrokes. Clicks record only the tag and the visible text of the tagged element, so keep personal details out of tagged buttons.
+- No input values and no keystrokes. Clicks record only the tag and the visible text of the tagged element, so keep personal details out of tagged buttons. Field changes record only the tag and the field's name, never its value or its label text.
 - Labels and paths are cleaned on the server: emails become `[email]`, runs of six or more digits become `[number]`, path segments holding an email, a UUID or six or more digits become `:email`, `:id` or `:num`, and query strings are dropped.
 - Steps are deleted after `CUES_RETENTION_DAYS` (90 by default). The chain stays verifiable after pruning.
 - Every time a rep opens a trail, that access is recorded in the same trail.
@@ -166,7 +182,7 @@ Requires Java 21 and Node 20 or later. Integration tests use Testcontainers and 
 ```sh
 ./gradlew build          # server and SDK, unit and integration tests
 cd script && npm test    # browser script tests
-npm run size             # fails if the script grows past 4 KB gzipped
+npm run size             # fails if the script grows past 5 KB gzipped
 ```
 
 ## License

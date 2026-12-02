@@ -11,6 +11,11 @@
       ]
     }
   ],
+  "pages": {
+    "/account": "Account overview",
+    "/account/plan": "Subscription settings",
+    "/account/billing": "Billing"
+  },
   "events": {
     "renewal-charged": "Charged the monthly renewal",
     "renewal-skipped": "Skipped the renewal"

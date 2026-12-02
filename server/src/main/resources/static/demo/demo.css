@@ -77,6 +77,8 @@ code { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--bo
 .button.wide { width: 100%; }
 .button[disabled] { opacity: 0.6; cursor: progress; }
 
+.reason-group { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.reason-group legend { padding: 0; margin-bottom: 4px; }
 .confirm { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--danger); border-radius: 8px; background: var(--danger-soft); }
 .outcome { padding: 12px 14px; border-radius: 8px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
 .outcome[data-tone="fail"] { background: var(--danger-soft); color: var(--danger); }

@@ -61,11 +61,19 @@
   function describe(entry) {
     switch (entry.kind) {
       case 'view':
-        return { main: ['Opened ', el('b', null, highlighted(entry.name))] };
+        return {
+          main: ['Opened ', el('b', null, highlighted(entry.label || entry.name))],
+          sub: entry.label ? [el('code', null, highlighted(entry.name))] : null
+        };
       case 'click':
         return {
           main: ['Clicked ', el('b', null, highlighted(entry.label || entry.name))],
           sub: entry.label ? [el('code', null, highlighted(entry.name))] : null
+        };
+      case 'change':
+        return {
+          main: ['Changed ', el('b', null, highlighted(entry.label || entry.name))],
+          sub: ['Value not recorded', entry.label ? [' · ', el('code', null, highlighted(entry.name))] : null]
         };
       case 'response': {
         const status = entry.status;
@@ -183,8 +191,8 @@
     return segments;
   }
 
-  function beatRow(attempt, beat, index) {
-    const notes = [];
+  function beatRow(attempt, beat, index, changes) {
+    const notes = changes.map((change) => `Changed “${change.label || change.name}”`);
     if (!beat.server && beat.tries > 1) notes.push(`Tried ${beat.tries} times`);
     if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
     if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : beat.server ? 'Never recorded' : 'Never happened');
@@ -204,7 +212,14 @@
   }
 
   function storyBlock(attempt) {
-    const beats = attempt.beats.map((beat, i) => beatRow(attempt, beat, i));
+    // Fields changed during the attempt show under the step they came before.
+    const changes = attempt.beats.map(() => []);
+    for (const entry of state.trail.entries) {
+      if (entry.kind !== 'change' || !inAttempt(entry, attempt)) continue;
+      const next = attempt.beats.findIndex((beat) => beat.at && beat.at >= entry.at);
+      changes[next >= 0 ? next : Math.max(attempt.reached - 1, 0)].push(entry);
+    }
+    const beats = attempt.beats.map((beat, i) => beatRow(attempt, beat, i, changes[i]));
     if (attempt.missing > 0) {
       beats.splice(attempt.reached, 0, el('li', { class: 'beat', 'data-state': 'gap' },
         el('span', { class: 'beat-icon', 'aria-hidden': 'true' }, '!'),
@@ -223,7 +238,7 @@
 
   function browseLine(segment) {
     const crumbs = segment.items.map((entry) => el('span', { class: 'crumb' },
-      entry.name, el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at)))));
+      entry.label || entry.name, entry.label ? el('code', { class: 'crumb-path' }, entry.name) : null, el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at)))));
     return el('li', { class: 'browse' },
       el('span', { class: 'browse-label' }, 'Browsing'),
       crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));

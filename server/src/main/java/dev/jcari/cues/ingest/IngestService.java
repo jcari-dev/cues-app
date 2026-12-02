@@ -123,11 +123,12 @@ public class IngestService {
         Kind kind = switch (String.valueOf(step.kind())) {
             case "view" -> Kind.VIEW;
             case "click" -> Kind.CLICK;
+            case "change" -> Kind.CHANGE;
             case "response" -> Kind.RESPONSE;
-            default -> throw ApiException.badRequest("kind must be view, click or response.");
+            default -> throw ApiException.badRequest("kind must be view, click, change or response.");
         };
         String name = kind == Kind.VIEW ? Sanitizer.path(step.name()) : requireName(step.name(), "Tag");
-        String label = kind == Kind.CLICK ? Sanitizer.label(step.label()) : null;
+        String label = kind == Kind.CLICK || kind == Kind.CHANGE ? Sanitizer.label(step.label()) : null;
         Integer status = null;
         if (kind == Kind.RESPONSE) {
             if (step.status() == null || step.status() < 0 || step.status() > 599) {

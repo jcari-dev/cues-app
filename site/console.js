@@ -82,6 +82,10 @@
           open.set(key, last);
           continue;
         }
+        if (step.kind === 'change' && active) {
+          active.indexes.push(index);
+          continue;
+        }
         if (step.kind === 'response' && tags.has(step.name)) {
           const owner = active || (last && at - Date.parse(steps[last.indexes[last.indexes.length - 1]].at) < 60000 ? last : null);
           if (owner) {
@@ -278,12 +282,19 @@
   function storyBlock(attempt) {
     const steps = attempt.indexes.map((i) => state.steps[i]);
     const beats = [];
+    // Fields changed during the attempt show under the step they came before.
+    const firstAt = attempt.journey.steps.map((js) => (steps.find((s) => stepMatches(js, s)) || {}).at);
+    const changed = attempt.journey.steps.map(() => []);
+    steps.filter((s) => s.kind === 'change').forEach((c) => {
+      const next = firstAt.findIndex((at) => at && at >= c.at);
+      changed[next >= 0 ? next : Math.max(attempt.reached - 1, 0)].push(`Changed “${c.label || c.name}”`);
+    });
     attempt.journey.steps.forEach((journeyStep, i) => {
       const hits = steps.filter((step) => stepMatches(journeyStep, step));
       const last = hits[hits.length - 1];
       const reached = i < attempt.reached;
       const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
-      const notes = [];
+      const notes = changed[i].slice();
       if (journeyStep.tag && hits.length > 1) notes.push(`Tried ${hits.length} times`);
       if (journeyStep.server && last && last.req) notes.push(el('code', null, last.req));
       if (!reached) notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
@@ -313,6 +324,7 @@
     switch (step.kind) {
       case 'view': return data.pages[step.name] || step.name;
       case 'click': return `Clicked “${step.label || step.name}”`;
+      case 'change': return `Changed “${step.label || step.name}”`;
       case 'event': return data.events[step.name] || step.name;
       default: return step.name;
     }
@@ -320,7 +332,9 @@
 
   function browseLine(segment) {
     const crumbs = segment.items.map((step) => el('span', { class: 'crumb' },
-      crumbText(step), el('time', null, timeFormat.format(new Date(step.at)))));
+      crumbText(step),
+      step.kind === 'view' && data.pages[step.name] ? el('code', { class: 'crumb-path' }, step.name) : null,
+      el('time', null, timeFormat.format(new Date(step.at)))));
     return el('li', { class: 'browse' },
       el('span', { class: 'browse-label' }, segment.label || 'Browsing'),
       crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));
@@ -362,7 +376,7 @@
     $('recent').replaceChildren(...byRecent.map(([id, account]) => {
       const tone = { ok: 'ok', fail: 'fail', unclear: 'warn' }[verdictFor(account.steps, matchJourneys(account.steps)).tone];
       const button = el('button', { class: 'account-link', type: 'button', 'aria-current': String(id === state.account) },
-        el('span', { class: 'status-dot', 'data-tone': tone }), el('span', { class: 'id' }, id), el('span', { class: 'plan' }, account.name));
+        el('span', { class: 'status-dot', 'data-tone': tone }), el('span', { class: 'id' }, id));
       button.addEventListener('click', () => open(id));
       return el('li', null, button);
     }));
@@ -385,7 +399,7 @@
     history.replaceState(null, '', `#${id}`);
 
     $('title').textContent = `Account ${id}`;
-    $('subtitle').textContent = `${account.name} · ${account.since}`;
+    $('subtitle').textContent = `Last activity ${shortFormat.format(new Date(state.steps[state.steps.length - 1].at))}`;
     $('verdict').dataset.tone = state.verdict.tone;
     $('verdict-icon').textContent = { ok: '✓', fail: '!', unclear: '?' }[state.verdict.tone];
     $('verdict-title').textContent = state.verdict.title;
@@ -451,8 +465,9 @@
   function recordLine(step) {
     const who = step.source === 'server' ? 'Company server' : "Customer's browser";
     const request = step.req ? `, request ${step.req}` : '';
-    const what = step.kind === 'view' ? `Opened ${step.name}`
+    const what = step.kind === 'view' ? (data.pages[step.name] ? `Opened ${data.pages[step.name]} (${step.name})` : `Opened ${step.name}`)
       : step.kind === 'click' ? `Clicked "${step.label || step.name}" (${step.name})`
+      : step.kind === 'change' ? `Changed the field "${step.label || step.name}" (${step.name}), value not recorded`
       : step.kind === 'event' ? `${eventLabel(step.name)} (${step.name})${request}`
       : `${answer(step.status)} to ${step.name}${request}`;
     return `${fullFormat.format(new Date(step.at))} | ${who} | ${what}`;

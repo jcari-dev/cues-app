@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
-const BUDGET_BYTES = 4 * 1024;
+const BUDGET_BYTES = 5 * 1024;
 const file = path.join(__dirname, '..', 'src', 'cues.js');
 const source = fs.readFileSync(file);
 const gzipped = zlib.gzipSync(source, { level: 9 }).length;

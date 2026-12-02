@@ -35,6 +35,8 @@
         return { what: ['Opened the subscription page'] };
       case 'click':
         return { what: ['Clicked ', el('b', null, `“${step.label || step.name}”`)] };
+      case 'change':
+        return { what: ['Answered ', el('b', null, `“${step.label || step.name}”`), el('small', null, 'answer not recorded')] };
       case 'response': {
         const ok = step.status < 400;
         return {

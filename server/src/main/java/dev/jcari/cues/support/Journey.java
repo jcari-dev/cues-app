@@ -22,7 +22,7 @@ public record Journey(String id, String name, List<Step> steps) {
                 return false;
             }
             return tag != null
-                    ? "click".equals(entry.kind()) && "browser".equals(entry.source()) && tag.equals(entry.name())
+                    ? ("click".equals(entry.kind()) || "change".equals(entry.kind())) && "browser".equals(entry.source()) && tag.equals(entry.name())
                     : "event".equals(entry.kind()) && "server".equals(entry.source()) && server.equals(entry.name());
         }
     }
