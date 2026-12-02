@@ -24,7 +24,7 @@ cues:
   allowed-origins: ${CUES_ALLOWED_ORIGINS:}
   retention-days: ${CUES_RETENTION_DAYS:90}
   demo: ${CUES_DEMO:false}
-  journeys-file: ${CUES_JOURNEYS_FILE:}
+  names-file: ${CUES_NAMES_FILE:}
   admin:
     username: ${CUES_ADMIN_USER:admin}
     password: ${CUES_ADMIN_PASSWORD:}

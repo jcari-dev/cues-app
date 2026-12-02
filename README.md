@@ -2,9 +2,9 @@
 
 Tamper-evident action receipts for support teams.
 
-When a customer says "I clicked cancel and you still charged me", support usually has nothing to go on. Cues records the actions you tag in your app, links each click to the server's answer, and shows a rep a plain verdict:
+When a customer says "I clicked cancel and you still charged me", support usually has nothing to go on. You wrap a flow in your app with one name. Cues records what is clicked in it, links each click to the server's answer, and shows a rep a plain verdict:
 
-> Clicked "Cancel subscription". The server failed with error 500.
+> Cancel subscription: failed at "Confirm". The customer did try, but the server failed with error 500.
 
 Every step is hash-chained per account, so the trail shows whether anything was changed after it was recorded. Cues records what was clicked, never what was typed.
 
@@ -63,7 +63,7 @@ String token = cues.tokenFor(account.id(), Duration.ofHours(12));
 
 For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/protocol.md#token). It comes with a worked example to check your own against.
 
-### 3. Add the script tag and tag the actions that matter
+### 3. Add the script tag and wrap the flow
 
 ```html
 <script src="https://cues.example.com/cues.js"
@@ -73,8 +73,38 @@ For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/p
         data-token="TOKEN_FROM_YOUR_BACKEND"
         defer></script>
 
-<button data-cues="cancel-subscription">Cancel subscription</button>
+<div data-cues="cancel-subscription">
+  ...your existing buttons and fields, unchanged...
+</div>
 ```
+
+### 4. Say when it is saved
+
+When your backend has saved it, record an event with the same name:
+
+```java
+cues.record(account.id(), "cancel-subscription", requestId, Map.of());
+```
+
+That is all. Support now reads "Cancel subscription: completed", "failed at “Confirm”", "stopped after “Continue”" or "accepted, but no save was recorded", with each click in between. Rewording, adding or removing buttons needs no change in Cues. Keep the name the same over time, because it ties old and new trails together.
+
+A tag on a single button works too, and the same name can be on several pages. If the flow starts with a button elsewhere, give that button the same name. A dialog that renders outside the wrapper needs the name as well.
+
+Pass the same request id your server answers with in `x-request-id`, so the event is matched to the click that caused it. Log a failed call, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events). These steps carry the most weight in a dispute, because the browser cannot forge them. You can record any other event the same way, such as `renewal-charged`.
+
+A whole working app in Node is in [`example`](example/server.mjs): a subscription page with a cancel flow, an exit survey and a switch that makes it fail.
+
+### What is recorded in a wrapper
+
+| In the wrapper | What is recorded |
+| --- | --- |
+| A click on a button, a link or a `role="button"` | Its text |
+| A changed field | That it changed and its name, never the value |
+| A click on anything else | Nothing |
+
+**The text of every button and link in a wrapper is recorded.** Emails and long numbers are masked, but a name cannot be. Keep a button such as "Remove Jane Doe" outside, or give it an `aria-label` without the name.
+
+A text field or select is named by its `aria-label` or its label. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without a name it reads "a field". The text of a button that shows a picked value, such as `role="combobox"` or `role="radio"`, is never recorded, only its `aria-label`. A label that shows a live value in plain text would be recorded, so put the value in an `<output>` or outside the label. A button made of plain `div`s needs `role="button"`. A custom element needs its own `data-cues` and an `aria-label`, and fields inside a shadow root are not seen. The nearest `data-cues` around an element wins.
 
 Compute the `integrity` value from the script your server serves, and update it when you upgrade Cues:
 
@@ -82,19 +112,7 @@ Compute the `integrity` value from the script your server serves, and update it 
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
-Only elements with `data-cues` are recorded as clicks. A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. If that API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. Any such request counts, including one from a third-party script, so keep other POSTs away from the moment of a tagged click.
-
-Tag a form field to record that the customer changed it, never what they entered:
-
-```html
-<input data-cues="card-number" aria-label="Card number">
-<fieldset>
-  <legend>Why are you leaving?</legend>
-  <label><input type="radio" name="reason" data-cues="cancel-reason"> Too expensive</label>
-</fieldset>
-```
-
-Put the tag on the field itself. The timeline then shows "Changed Card number". A text field or select is named by its `aria-label`. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without one, the tag is shown. A tagged field is not recorded as a click. A field change can also be a journey step.
+A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. If that API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. Any such request counts, including one from a third-party script, so keep other POSTs away from the moment of a click in a wrapper.
 
 ### Script options
 
@@ -116,48 +134,30 @@ cues.version;
 
 Every step goes to the account named in the token, never to one the browser picks. In a single-page app, call `cues.setToken` when a different person signs in. Steps the previous account had not sent yet are dropped rather than filed under the new one, and the new account starts its own visit. Steps recorded before the first sign-in go to the account that signs in. Steps recorded after one account signs out and before the next signs in are dropped too.
 
-### Server-side events
+### Plain names
 
-Your backend can record what it actually did. These steps carry the most weight in a dispute, because the browser cannot forge them.
-
-```java
-cues.record(account.id(), "cancellation-saved", requestId, Map.of("plan", "monthly"));
-```
-
-Pass the same request id your server answers with in `x-request-id`, so the event is matched to the click that caused it. Log a failed call, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events).
-
-A whole working app in Node is in [`example`](example/server.mjs): a subscription page with a cancel journey, an exit survey and a switch that makes it fail.
-
-### Journeys
-
-A journey names the steps of a task, so support reads "Cancel subscription: stopped after step 2 of 4" instead of a list of clicks. Create a `config` folder next to `docker-compose.yml`, put a file like this in `config/journeys.json` and set `CUES_JOURNEYS_FILE=/config/journeys.json`:
+Optional. To show pages and other server events in plain words, create a `config` folder next to `docker-compose.yml`, put a file like this in `config/names.json` and set `CUES_NAMES_FILE=/config/names.json`:
 
 ```json
 {
-  "journeys": [
-    {
-      "id": "cancel",
-      "name": "Cancel subscription",
-      "steps": [
-        { "tag": "cancel-subscription", "says": "Started cancelling" },
-        { "tag": "cancel-survey", "says": "Answered the exit survey" },
-        { "tag": "cancel-confirm", "says": "Confirmed the cancellation" },
-        { "server": "cancellation-saved", "says": "Cancellation saved" }
-      ]
-    }
-  ],
-  "events": {
-    "cancellation-saved": "Saved the cancellation",
-    "renewal-charged": "Charged the monthly renewal"
-  },
   "pages": {
     "/account/plan": "Subscription settings",
     "/orders/:num": "Order details"
+  },
+  "events": {
+    "renewal-charged": "Charged the monthly renewal"
   }
 }
 ```
 
-Each step is a `data-cues` tag or a server event name. A journey starts at its first tag and moves forward in order. It fails when a request in it gets no answer or a 4xx or 5xx error. After 30 quiet minutes it counts as stopped, or as "accepted, but never saved" when the server accepted the last request but the server event that should follow never arrived. A stopped journey names the step that was never recorded. The optional `events` map gives server events plain names on the timeline, and `pages` does the same for page paths as recorded, with the path still shown beside the name. Run `docker compose restart cues` after changing the file.
+Pages are the paths as recorded, and the path still shows beside the name. Run `docker compose restart cues` after changing the file.
+
+### How attempts are read
+
+- Everything under one name is one attempt until 30 quiet minutes pass, or a new answered request follows the save.
+- The server event completes the attempt whose request id it carries, and any failure the browser saw is still shown. A job that saves later should send the id of the request that started it. Without a matching id, the event must come within a minute of a click that got no answer, or, when it has no id at all, within 30 minutes of a click the server accepted. An event without a matching id never completes an attempt the server refused or failed.
+- An attempt failed if a request could not reach the server or got a 4xx or 5xx error, and the same step did not work later.
+- "Not recorded" means exactly that. Steps can be lost, so it is not proof that something did not happen.
 
 ## How the safeguards work
 
@@ -171,7 +171,7 @@ Each account's steps form a SHA-256 hash chain. The support view checks the chai
 
 ## Privacy rules
 
-- No input values and no keystrokes. Clicks record only the tag and the visible text of the tagged element, so keep personal details out of tagged buttons. Field changes record only the tag and the field's name, never its value or its label text.
+- No input values and no keystrokes. Clicks record only the tag and the visible text of the button or link, so keep personal details out of them. Field changes record only the tag and the field's name, never its value.
 - Labels and paths are cleaned on the server: emails become `[email]`, runs of six or more digits become `[number]`, path segments holding an email, a UUID or six or more digits become `:email`, `:id` or `:num`, and query strings are dropped.
 - Steps are deleted after `CUES_RETENTION_DAYS` (90 by default), unless the account is on hold. The chain stays verifiable after pruning.
 - When a rep opens a trail, that is recorded in the same trail, at most once every 10 minutes per rep. Every record download is recorded.

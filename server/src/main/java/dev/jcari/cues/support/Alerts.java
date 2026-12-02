@@ -29,11 +29,11 @@ public class Alerts {
 
     public List<Alert> recent() {
         Instant since = clock.instant().minus(WINDOW);
-        return ledger.failures(since, MAX_ALERTS).stream().map(group -> alert(group, since)).toList();
+        return ledger.failures(since, MAX_ALERTS).stream().map(Alerts::alert).toList();
     }
 
-    private Alert alert(FailureGroup group, Instant since) {
-        String action = "“" + ledger.lastClickLabel(group.tag(), since).orElse(group.tag()) + "”";
+    private static Alert alert(FailureGroup group) {
+        String action = "“" + Names.title(group.tag()) + "”";
         boolean noAnswer = group.status() == 0;
         String customers = group.accounts() == 1 ? "1 customer" : group.accounts() + " customers";
         return new Alert(group.tag(),

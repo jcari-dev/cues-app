@@ -17,7 +17,7 @@ services:
       CUES_ALLOWED_ORIGINS: ${CUES_ALLOWED_ORIGINS:-}
       CUES_RETENTION_DAYS: ${CUES_RETENTION_DAYS:-90}
       CUES_DEMO: ${CUES_DEMO:-false}
-      CUES_JOURNEYS_FILE: ${CUES_JOURNEYS_FILE:-}
+      CUES_NAMES_FILE: ${CUES_NAMES_FILE:-}
     volumes:
       - ./config:/config:ro
     ports:

@@ -25,14 +25,14 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
     public record Fact(String label, String value, String state) {
     }
 
-    /** With journey attempts, the verdict speaks about the latest one instead of the last click. */
+    /** The verdict speaks about the latest journey attempt. */
     static Summary of(String account, List<Step> steps, List<Gap> gaps, ChainCheck chain, ZoneId zone,
             List<JourneyAttempt> attempts) {
         List<Step> clicks = steps.stream().filter(step -> step.kind() == Kind.CLICK).toList();
         long errors = steps.stream().filter(Summary::isFailure).count();
         int missing = Gap.totalMissing(gaps);
 
-        Verdict verdict = attempts.isEmpty() ? verdict(steps, clicks, zone) : journeyVerdict(attempts, zone);
+        Verdict verdict = attempts.isEmpty() ? verdict(steps) : journeyVerdict(attempts, zone);
         String detail = verdict.detail;
         if (missing > 0) {
             detail += " " + plural(missing, "step is", "steps are") + " missing from this trail, so part of it is unknown.";
@@ -60,86 +60,57 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         return step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 500);
     }
 
-    private static Verdict verdict(List<Step> steps, List<Step> clicks, ZoneId zone) {
-        if (clicks.isEmpty()) {
-            return steps.isEmpty()
-                    ? new Verdict("unclear", "No steps were recorded in this period.",
-                            "Try a wider date range, or check that the page loads the Cues script.")
-                    : new Verdict("unclear", "No tagged actions in this period.",
-                            "Only page views and field changes were recorded. Tag the buttons that matter with data-cues.");
-        }
-        Step click = clicks.getLast();
-        String action = "“" + (click.label() != null ? click.label() : click.name()) + "”";
-        Optional<Step> answer = responseTo(click, steps);
-        if (answer.isEmpty()) {
-            return new Verdict("unclear", "Clicked " + action + ", but no server answer was recorded.",
-                    "The click was recorded " + when(click.occurredAt(), zone)
-                            + ". The page may have closed first, or the request was a plain form post.");
-        }
-        Step response = answer.get();
-        int status = response.status();
-        String at = when(response.occurredAt(), zone);
-        String request = response.requestId() != null ? " (request " + response.requestId() + ")" : "";
-        if (status == 0) {
-            return new Verdict("fail", "Clicked " + action + ". The request never reached the server.",
-                    "The browser reported a network error " + at + ".");
-        }
-        if (status >= 500) {
-            return new Verdict("fail", "Clicked " + action + ". The server failed.",
-                    "The server answered with error " + status + " " + at + request + ".");
-        }
-        if (status >= 400) {
-            return new Verdict("unclear", "Clicked " + action + ". The server turned it down.",
-                    "The server answered " + status + " " + at + request + ".");
-        }
-        return new Verdict("ok", "Clicked " + action + ". The server accepted it.",
-                "The server answered " + status + " " + at + request + ".");
+    private static Verdict verdict(List<Step> steps) {
+        return steps.isEmpty()
+                ? new Verdict("unclear", "No steps were recorded in this period.",
+                        "Try a wider date range, or check that the page loads the Cues script.")
+                : steps.stream().anyMatch(Summary::isFailure)
+                ? new Verdict("fail", "A failed request was recorded, but not the click before it.",
+                        "The click was lost, or is outside the chosen dates.")
+                : new Verdict("unclear", "No tagged actions in this period.",
+                        "Nothing the customer did was inside an element with data-cues.");
     }
 
     private static Verdict journeyVerdict(List<JourneyAttempt> attempts, ZoneId zone) {
         JourneyAttempt latest = attempts.getLast();
         List<JourneyAttempt> same = attempts.stream().filter(a -> a.journey().equals(latest.journey())).toList();
         String name = latest.name();
-        String of = " " + latest.reached() + " of " + latest.beats().size();
-        JourneyAttempt.Beat lastBeat = latest.beats().get(Math.max(0, latest.reached() - 1));
-        String when = when(lastBeat.at() != null ? lastBeat.at() : latest.endedAt(), zone);
+        String did = latest.lastSays() + " " + when(latest.lastAt(), zone);
         String request = latest.requestId() != null ? " (request " + latest.requestId() + ")" : "";
+        JourneyAttempt.Failure failure = latest.failure();
 
-        return switch (latest.outcome()) {
-            case "completed" -> new Verdict("ok",
-                    name + ": completed" + (same.size() > 1 ? " on attempt " + same.size() : "") + ".",
-                    lastBeat.says() + " " + when + (lastBeat.server() ? ", recorded by the server" : "") + request + "."
-                            + (latest.failure() != null ? latest.failure().alsoReported() : ""));
+        if ("completed".equals(latest.outcome())) {
+            return new Verdict("ok", name + ": completed" + (same.size() > 1 ? " on attempt " + same.size() : "") + ".",
+                    "Saved by the server " + when(latest.save().at(), zone)
+                            + (latest.save().requestId() != null ? " (request " + latest.save().requestId() + ")" : "") + "."
+                            + latest.besidesTheSave());
+        }
+        Verdict verdict = switch (latest.outcome()) {
             case "failed" -> {
-                JourneyAttempt.Failure failure = latest.failure();
                 String failedRequest = failure.requestId() != null ? " (request " + failure.requestId() + ")" : "";
                 // A refusal (4xx) can be the customer's input as easily as a fault, so it is not painted as one.
                 boolean refused = failure.status() >= 400 && failure.status() < 500;
-                yield new Verdict(refused ? "unclear" : "fail", name + ": failed at step" + of + ".",
+                yield new Verdict(refused ? "unclear" : "fail", name + ": failed at " + latest.last() + ".",
                         "The customer did try" + (latest.tries() > 1 ? " " + latest.tries() + " times" : "")
-                                + ", but " + failure.reason() + failedRequest + " " + when + ".");
+                                + ", but " + failure.reason() + failedRequest + " " + when(latest.lastAt(), zone) + ".");
             }
-            case "not-saved" -> new Verdict("unclear", name + ": accepted, but never saved.",
-                    lastBeat.says() + " " + when + " and the server accepted it" + request + ", but “"
-                            + latest.beats().get(latest.reached()).says() + "” was never recorded. Check the server side before deciding.");
-            case "in-progress" -> new Verdict("unclear", name + ": in progress, step" + of + ".",
-                    lastBeat.says() + " " + when + ". The customer may still be on it.");
-            default -> new Verdict("unclear", name + ": stopped after step" + of + ".",
-                    lastBeat.says() + " " + when + ", then nothing more."
-                            + (latest.reached() < latest.beats().size()
-                                    ? " “" + latest.beats().get(latest.reached()).says() + "” never happened." : "")
-                            + (latest.missing() > 0 ? " Steps are missing right after it, often an ad blocker or a dropped connection." : ""));
+            case "not-saved" -> new Verdict("unclear", name + ": accepted, but no save was recorded.",
+                    did + " and the server accepted it" + request + ", but it did not record a save. Check the server side before deciding.");
+            case "in-progress" -> new Verdict("unclear", name + ": in progress.", did + ". The customer may still be on it.");
+            default -> new Verdict("unclear", name + ": stopped after " + latest.last() + ".",
+                    did + ", then nothing more. No save was recorded." + latest.acceptedBefore()
+                            + (latest.missing() > 0 ? " Steps are missing in it, often an ad blocker or a dropped connection." : ""));
         };
-    }
-
-    /** The first response after {@code click} in the same visit with the same tag. */
-    private static Optional<Step> responseTo(Step click, List<Step> steps) {
-        return steps.stream()
-                .filter(step -> step.kind() == Kind.RESPONSE
-                        && step.name().equals(click.name())
-                        && step.visit() != null && step.visit().equals(click.visit())
-                        && step.visitN() != null && click.visitN() != null && step.visitN() > click.visitN())
-                .findFirst();
+        String more = "";
+        if (latest.laterSave() != null) {
+            more += " The server recorded a save " + when(latest.laterSave(), zone) + " that could not be tied to this attempt.";
+        }
+        Optional<Instant> saved = same.stream().filter(a -> "completed".equals(a.outcome()))
+                .map(a -> a.save().at()).reduce((first, second) -> second);
+        if (saved.isPresent()) {
+            more += " An earlier attempt was saved by the server " + when(saved.get(), zone) + ".";
+        }
+        return new Verdict(verdict.tone, verdict.title, verdict.detail + more);
     }
 
     private static String when(Instant instant, ZoneId zone) {

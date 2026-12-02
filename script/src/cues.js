@@ -11,7 +11,8 @@
   var MIN_DIGITS = 6;
   var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
   var FIELD = /^(INPUT|SELECT|TEXTAREA)$/;
-  var BUTTON_TYPE = /^(button|submit|reset|image)$/;
+  var BUTTONS = 'button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"],input[type="image"]';
+  var VALUE_ROLE = /^(combobox|radio|option|checkbox|switch|menuitemradio|menuitemcheckbox)$/;
   var EDITABLE = '[contenteditable]:not([contenteditable="false"])';
   var CHOICE = /^(radio|checkbox)$/;
   var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -174,32 +175,46 @@
   }
 
   /**
-   * The tagged element a click belongs to. A field that takes input is left to the change listener,
-   * and a label is skipped because its text can be the answer.
+   * The button or link a click belongs to, when it is tagged or sits inside a tagged wrapper. A click
+   * anywhere else in a wrapper is not recorded, so page text never is.
    */
   function clickTarget(element) {
-    var target = element && element.closest && element.closest('[data-cues]');
-    return target && target.tagName !== 'LABEL'
-      && !(FIELD.test(target.tagName) && !BUTTON_TYPE.test(target.type)) ? target : null;
+    var owner = element && element.closest && element.closest('[data-cues]');
+    var target = owner && element.closest(BUTTONS);
+    if (target && owner.contains(target)) return target;
+    // A tagged custom element is its own button, unless it wraps others.
+    return owner && owner.tagName.indexOf('-') > 0 && !owner.querySelector(BUTTONS + ',input,select,textarea') ? owner : null;
   }
 
-  /** The visible text of a clicked element, unless the customer can type in it. */
-  function clickLabel(target) {
-    if (target.getAttribute('aria-label')) return target.getAttribute('aria-label');
-    if (target.tagName === 'INPUT') return target.value;
-    return target.isContentEditable || target.querySelector(EDITABLE) ? null : target.innerText;
+  function tagOf(element) {
+    return String(element.closest('[data-cues]').getAttribute('data-cues')).toLowerCase();
   }
 
   /**
-   * The name of a changed field, never its value. Label text is skipped because it can hold the
-   * answer (a radio's "Too expensive") or user data. A radio or checkbox is named by its
-   * fieldset's legend, the question; other fields by aria-label.
+   * The text of a clicked button, unless that text can be an answer or page text: a custom element, a
+   * button that shows the picked value, or one the customer can type in.
+   */
+  function clickLabel(target) {
+    if (target.getAttribute('aria-label')) return target.getAttribute('aria-label');
+    if (target.tagName === 'INPUT') return target.value;
+    return VALUE_ROLE.test(target.getAttribute('role')) || target.tagName.indexOf('-') > 0 || target.isContentEditable
+      || target.querySelector(EDITABLE) ? null : target.innerText;
+  }
+
+  /**
+   * The name of a changed field, never its value. A radio or checkbox is named by its fieldset's
+   * legend, the question, since its own label is the answer. Other fields use aria-label or their
+   * label, except a label around a select or textarea, whose text can hold the value.
    */
   function fieldLabel(field) {
-    if (!CHOICE.test(field.type)) return field.getAttribute('aria-label');
-    var fieldset = field.closest('fieldset');
-    var legend = fieldset && fieldset.querySelector('legend');
-    return legend ? legend.innerText : null;
+    if (CHOICE.test(field.type)) {
+      var fieldset = field.closest('fieldset');
+      var legend = fieldset && fieldset.querySelector('legend');
+      return legend ? legend.innerText : null;
+    }
+    if (field.getAttribute('aria-label')) return field.getAttribute('aria-label');
+    var label = field.labels && field.labels[0];
+    return label && !label.querySelector('select,textarea,output,' + EDITABLE) ? label.innerText : null;
   }
 
   function install() {
@@ -258,8 +273,9 @@
         log('Ignored tag "' + tag + '": use lowercase letters, digits, ".", "_" or "-".');
         return;
       }
-      if (!kind) lastAction = { tag: tag, at: Date.now() };
-      recorder.push({ kind: kind || 'click', name: tag, label: cleanLabel(label) });
+      label = cleanLabel(label);
+      if (!kind) lastAction = { tag: tag, label: label, at: Date.now() };
+      recorder.push({ kind: kind || 'click', name: tag, label: label });
     }
 
     /** A request started within 2 seconds of a tagged click, that changes data, belongs to that click. */
@@ -269,22 +285,22 @@
       if (method === 'GET' || method === 'HEAD') return null;
       var url = typeof input === 'string' ? input : (input && input.url) || String(input);
       if (url.indexOf(endpoint) === 0) return null;
-      var tag = lastAction.tag;
+      var taken = lastAction;
       lastAction = null;
-      return tag;
+      return taken;
     }
 
-    function answered(tag, status, req) {
-      recorder.push({ kind: 'response', name: tag, status: status, req: req || undefined }, status === 0 || status >= 400);
+    function answered(click, status, req) {
+      recorder.push({ kind: 'response', name: click.tag, label: click.label, status: status, req: req || undefined }, status === 0 || status >= 400);
     }
 
     if (nativeFetch) {
       global.fetch = function (input, init) {
-        var tag = takeAction(input, init);
+        var click = takeAction(input, init);
         var request = nativeFetch(input, init);
-        if (tag) {
-          request.then(function (r) { answered(tag, r.status, r.headers.get('x-request-id')); },
-            function (e) { if (!e || e.name !== 'AbortError') answered(tag, 0); });
+        if (click) {
+          request.then(function (r) { answered(click, r.status, r.headers.get('x-request-id')); },
+            function (e) { if (!e || e.name !== 'AbortError') answered(click, 0); });
         }
         return request;
       };
@@ -301,14 +317,14 @@
       };
       xhr.send = function () {
         var request = this;
-        var tag = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
-        if (tag) {
+        var click = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
+        if (click) {
           // Once per send, so a reused request never answers for an earlier click. A cancelled
           // request says nothing about the server.
           var aborted = false;
           request.addEventListener('abort', function () { aborted = true; }, { once: true });
           request.addEventListener('loadend', function () {
-            if (!aborted) answered(tag, request.status, request.getResponseHeader('x-request-id'));
+            if (!aborted) answered(click, request.status, request.getResponseHeader('x-request-id'));
           }, { once: true });
         }
         return send.apply(request, arguments);
@@ -318,15 +334,14 @@
     global.document.addEventListener('click', function (event) {
       var target = clickTarget(event.target);
       if (!target) return;
-      action(String(target.getAttribute('data-cues')).toLowerCase(),
-        clickLabel(target));
+      action(tagOf(target), clickLabel(target));
     }, true);
 
-    // A tagged form field the customer changed: only that it changed, never the value.
+    // A form field the customer changed: only that it changed, never the value.
     global.document.addEventListener('change', function (event) {
       var field = event.target;
-      if (!field || !FIELD.test(field.tagName) || !field.hasAttribute('data-cues')) return;
-      action(String(field.getAttribute('data-cues')).toLowerCase(), fieldLabel(field), 'change');
+      if (!field || !FIELD.test(field.tagName) || !field.closest('[data-cues]')) return;
+      action(tagOf(field), fieldLabel(field), 'change');
     }, true);
 
     ['pushState', 'replaceState'].forEach(function (method) {

@@ -1,7 +1,7 @@
 'use strict';
 
 // Wires the example app and draws the support console from what the stand-in server stores.
-// The buttons only carry data-cues tags; the real Cues script records them on its own.
+// The flow sits in one data-cues wrapper; the real Cues script records it on its own.
 (function () {
   const $ = (id) => document.getElementById(id);
   const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -34,9 +34,9 @@
       case 'view':
         return { what: ['Opened the subscription page'] };
       case 'click':
-        return { what: ['Clicked ', el('b', null, `“${step.label || step.name}”`)] };
+        return { what: ['Clicked ', el('b', null, `“${step.label || 'a button'}”`)] };
       case 'change':
-        return { what: ['Answered ', el('b', null, `“${step.label || step.name}”`), el('small', null, 'answer not recorded')] };
+        return { what: ['Changed ', el('b', null, `“${step.label || 'a field'}”`), el('small', null, 'value not recorded')] };
       case 'response': {
         const ok = step.status < 400;
         return {
@@ -64,85 +64,76 @@
         detail: `Step ${chain.brokenAt} no longer matches its seal, so support knows not to trust this trail.`
       };
     }
-    const clicks = steps.filter((step) => step.kind === 'click' && step.name !== 'cancel-back');
-    const last = clicks[clicks.length - 1];
+    const { beats, failed, saved, last, accepted } = attempt(steps);
     if (!last) {
       return { tone: 'idle', title: 'Waiting for the customer to click something.', detail: "Watch the customer's screen." };
     }
-    const label = `“${last.label || last.name}”`;
-    const response = steps.find((step) => step.kind === 'response' && step.name === last.name && step.seq > last.seq);
-    const survey = last.name === 'cancel-survey';
-    if (!response && left && last.name !== 'cancel-confirm') {
+    if (saved) {
       return {
-        tone: 'unclear',
-        title: `${survey ? 'Answered the exit survey' : `Clicked ${label}`}, but never confirmed.`,
-        detail: 'Nothing after that, so the cancellation never went through.'
+        tone: 'ok',
+        title: 'Cancel subscription: completed.',
+        detail: `The server recorded the save at ${time.format(new Date(saved.at))}, request ${saved.requestId}.`
       };
     }
-    if (!response) {
-      return last.name === 'cancel-confirm'
-        ? { tone: 'unclear', title: `Clicked ${label}. No answer from the server yet.`, detail: 'Waiting for the server.' }
-        : { tone: 'idle', title: survey ? 'Answered the exit survey.' : `Clicked ${label}.`,
-            detail: survey ? 'The customer is on the final confirmation step.' : 'The customer is on the exit survey.' };
-    }
-    const at = time.format(new Date(response.at));
-    if (response.status >= 500) {
+    if (failed) {
       return {
         tone: 'fail',
-        title: `Clicked ${label}. The server failed.`,
-        detail: `The customer did try to cancel. The server answered ${response.status} at ${at}, request ${response.requestId}.`
+        title: `Cancel subscription: failed at “${failed.label}”.`,
+        detail: `The customer did try to cancel. The server answered ${failed.answer.status} at ${time.format(new Date(failed.answer.at))}, request ${failed.answer.requestId}.`
       };
     }
-    const saved = steps.some((step) => step.kind === 'event' && step.requestId === response.requestId);
-    return {
-      tone: 'ok',
-      title: `Clicked ${label}. The cancellation was saved.`,
-      detail: saved
-        ? `The server answered ${response.status} and recorded the cancellation, request ${response.requestId}.`
-        : `The server answered ${response.status} at ${at}.`
-    };
+    if (left && !accepted) {
+      return {
+        tone: 'unclear',
+        title: `Cancel subscription: stopped after “${last}”.`,
+        detail: 'Nothing came after that. No save was recorded.'
+      };
+    }
+    return { tone: 'idle', title: `Clicked “${last}”.`, detail: beats.length > 1 ? 'The customer is still in the cancel flow.' : 'The customer started the cancel flow.' };
   }
 
-  // Tracks the latest cancel attempt: started, survey answered, confirmed, then saved by the server.
-  function journey(steps, chain) {
-    let reached = 0;
-    let failed = false;
-    let back = false;
+  // The latest try: what was clicked under the one data-cues name, until the server's event with
+  // that name. A failed step stays failed until the same step works.
+  function attempt(steps) {
+    let beats = new Map();
+    let saved = null;
+    let failed = null;
+    let last = null;
+    let accepted = false;
     for (const step of steps) {
-      if (step.kind === 'click' && step.name === 'cancel-subscription') {
-        reached = 1; failed = false; back = false;
-      } else if (!reached) {
-        continue;
-      } else if (step.kind === 'click' && step.name === 'cancel-survey') {
-        reached = Math.max(reached, 2);
-      } else if (step.kind === 'click' && step.name === 'cancel-confirm') {
-        reached = Math.max(reached, 3); failed = false; back = false;
-      } else if (step.kind === 'click' && step.name === 'cancel-back' && reached < 3) {
-        back = true;
-      } else if (step.kind === 'response' && step.name === 'cancel-confirm' && reached === 3 && (step.status === 0 || step.status >= 500)) {
-        failed = true;
-      } else if (step.kind === 'event' && step.name === 'cancellation-saved') {
-        reached = 4; failed = false;
+      if (step.kind === 'click') {
+        if (saved) { beats = new Map(); saved = null; failed = null; }
+        last = step.label;
+        accepted = false;
+        if (!beats.has(last)) beats.set(last, { label: last, answer: null });
+      } else if (step.kind === 'response' && last && !saved) {
+        const beat = beats.get(last);
+        beat.answer = step;
+        accepted = step.status > 0 && step.status < 400;
+        if (!accepted) failed = beat;
+        else if (failed === beat) failed = null;
+      } else if (step.kind === 'event' && last) {
+        saved = step;
+        failed = null;
+        // A browser's answer may be stored after the save it belongs to.
+        for (const beat of beats.values()) beat.answer = null;
       }
     }
-    if (!chain.intact) return { state: 'broken', reached, failed, status: 'Record changed, not trusted' };
-    if (!reached) return { state: 'idle', reached, failed, status: 'Not started' };
-    if (reached === 4) return { state: 'done', reached, failed, status: 'Done, 4 of 4' };
-    if (failed) return { state: 'fail', reached, failed, status: `Failed at step ${reached} of 4` };
-    if (back) return { state: 'stopped', reached, failed, status: `Went back at step ${reached} of 4` };
-    if (left) return { state: 'stopped', reached, failed, status: `Stopped at step ${reached} of 4` };
-    return { state: 'active', reached, failed, status: `Step ${reached} of 4` };
+    return { beats: [...beats.values()], failed, saved, last, accepted };
   }
 
   function renderJourney(steps, chain) {
-    const j = journey(steps, chain);
-    $('journey').dataset.state = j.state;
-    $('journey-status').textContent = j.status;
-    document.querySelectorAll('.journey-steps li').forEach((item) => {
-      const n = Number(item.dataset.n);
-      item.dataset.state = n < j.reached || (n === j.reached && !j.failed) ? 'done'
-        : n === j.reached && j.failed ? 'fail' : 'todo';
-    });
+    const { beats, failed, saved, last, accepted } = attempt(steps);
+    const [state, status] = !chain.intact ? ['broken', 'Record changed, not trusted']
+      : !last ? ['idle', 'Not started']
+      : saved ? ['done', 'Saved']
+      : failed ? ['fail', 'Failed']
+      : left && !accepted ? ['stopped', 'Stopped'] : ['active', 'In progress'];
+    $('journey').dataset.state = state;
+    $('journey-status').textContent = status;
+    $('journey-steps').replaceChildren(...beats.map((beat) =>
+      el('li', { 'data-state': beat === failed ? 'fail' : 'done' }, beat.label)),
+    el('li', { 'data-state': saved ? 'done' : 'todo' }, saved || state === 'active' || state === 'idle' ? 'Saved' : 'Save not recorded'));
   }
 
   // The customer closed the tab and nothing came after: the demo's stand-in for 30 quiet minutes.

@@ -54,7 +54,7 @@ final class DisputeRecord {
         }
         lines.add("");
         lines.add("ABOUT THIS RECORD");
-        lines.add("Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
+        lines.add("Browser steps are reported by the customer's browser and cover only the parts of the site the company tagged. "
                 + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
                 + "Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. "
                 + "Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. "
@@ -72,16 +72,16 @@ final class DisputeRecord {
         }
         JourneyAttempt latest = trail.journeys().getLast();
         return switch (latest.outcome()) {
-            case "completed" -> "Every step of \"" + latest.name() + "\" completed, and the company's server recorded the result."
-                    + (latest.failure() != null ? latest.failure().alsoReported() : "");
-            case "not-saved" -> "The server accepted \"" + latest.beats().get(latest.reached() - 1).says() + "\", but \""
-                    + latest.beats().get(latest.reached()).says() + "\" was never recorded by the company's server.";
+            case "completed" -> "The company's server recorded \"" + latest.name() + "\" as saved."
+                    + latest.besidesTheSave();
+            case "not-saved" -> "The server accepted the customer's last step in \"" + latest.name()
+                    + "\", but the company's server did not record it as saved.";
             case "failed" -> "The customer's browser reported a failure: " + latest.failure().reason()
-                    + ". The customer's attempt at \"" + latest.name() + "\" did not go through because of it.";
+                    + ". No save of \"" + latest.name() + "\" was recorded for this attempt.";
             case "in-progress" -> "\"" + latest.name() + "\" was still in progress when this record was exported. Nothing had failed.";
-            default -> "No failure was recorded. Nothing came after \"" + latest.beats().get(latest.reached() - 1).says()
-                    + "\", so \"" + latest.beats().get(latest.reached()).says() + "\" was never recorded. "
-                    + "Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.";
+            default -> "No failure was recorded. Nothing came after: " + latest.lastSays() + ". No save of \"" + latest.name()
+                    + "\" was recorded for this attempt." + latest.acceptedBefore()
+                    + " Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.";
         };
     }
 
@@ -97,8 +97,8 @@ final class DisputeRecord {
         String request = entry.requestId() != null ? ", request " + entry.requestId() : "";
         return switch (entry.kind()) {
             case "view" -> "Opened " + (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : entry.name());
-            case "click" -> "Clicked \"" + (entry.label() != null ? entry.label() : entry.name()) + "\" (" + entry.name() + ")";
-            case "change" -> "Changed the field \"" + (entry.label() != null ? entry.label() : entry.name()) + "\" (" + entry.name() + "), value not recorded";
+            case "click" -> "Clicked " + (entry.label() != null ? "\"" + entry.label() + "\"" : "a button") + " (" + entry.name() + ")";
+            case "change" -> "Changed " + (entry.label() != null ? "the field \"" + entry.label() + "\"" : "a field") + " (" + entry.name() + "), value not recorded";
             case "response" -> answer(entry.status()) + " to " + entry.name() + request;
             case "event" -> (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : "Recorded " + entry.name())
                     + details(entry) + request;

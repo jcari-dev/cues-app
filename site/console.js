@@ -24,91 +24,71 @@
 
   // Journeys
 
-  function stepMatches(journeyStep, step) {
-    return journeyStep.tag ? step.kind === 'click' && step.name === journeyStep.tag
-      : step.kind === 'event' && step.name === journeyStep.server;
-  }
-
   function isFailure(step) {
     return step.kind === 'response' && (step.status === 0 || step.status >= 400);
   }
 
+  function titleOf(tag) {
+    return capitalize(tag.replace(/[-_.]+/g, ' '));
+  }
+
+  function quoted(step) {
+    return step.label ? `“${step.label}”` : step.kind === 'change' ? 'a field' : 'a button';
+  }
+
+  function says(step) {
+    return `${step.kind === 'change' ? 'Changed' : 'Clicked'} ${quoted(step)}`;
+  }
+
   /**
-   * Walks one account's steps in order and groups them into attempts at each journey.
-   * Fixed rules: a journey starts at its first tag, moves forward only in order, fails when a
-   * request in it errors or never reaches the server, and is abandoned after 30 quiet minutes.
+   * Walks one account's steps in order and groups everything under one data-cues name into attempts.
+   * The server event with that name completes one, an error fails it until the same step works, and
+   * 30 quiet minutes end it. The server also handles late, early and unmatched events.
    */
   function matchJourneys(steps) {
     const attempts = [];
-    const open = new Map();
-
-    const close = (attempt, outcome) => {
-      attempt.outcome = outcome;
-      open.delete(attempt.key);
-    };
-
     steps.forEach((step, index) => {
+      if (step.kind === 'view') return;
       const at = Date.parse(step.at);
-      for (const [key, journey] of Object.entries(data.journeys)) {
-        const current = open.get(key);
-        if (current && at - Date.parse(steps[current.indexes[current.indexes.length - 1]].at) > ABANDON_AFTER_MS) {
-          close(current, 'abandoned');
-        }
-        const active = open.get(key);
-        const tags = new Set(journey.steps.map((s) => s.tag).filter(Boolean));
-
-        if (stepMatches(journey.steps[0], step)) {
-          if (active) close(active, 'abandoned');
-          const attempt = { key, journey, reached: 1, indexes: [index], tries: 1, outcome: null };
+      let attempt = attempts.filter((a) => a.key === step.name).pop();
+      if (attempt && at - attempt.lastAt > ABANDON_AFTER_MS) attempt = null;
+      if (step.kind === 'click' || step.kind === 'change') {
+        if (!attempt) {
+          attempt = { key: step.name, name: titleOf(step.name), indexes: [], beats: [], startedAt: step.at };
           attempts.push(attempt);
-          open.set(key, attempt);
-          continue;
         }
-        if (active && active.reached < journey.steps.length && stepMatches(journey.steps[active.reached], step)) {
-          active.reached += 1;
-          active.indexes.push(index);
-          if (active.reached === journey.steps.length) {
-            close(active, 'completed');
-          }
-          continue;
+        const previous = attempt.beats[attempt.beats.length - 1];
+        if (previous && previous.says === says(step)) {
+          previous.tries += 1;
+          previous.at = step.at;
+        } else {
+          attempt.beats.push({ says: says(step), quoted: quoted(step), kind: step.kind, at: step.at, tries: 1 });
         }
-        // A retry of the step that just failed reopens that attempt instead of starting over.
-        const last = attempts.filter((a) => a.key === key).pop();
-        if (!active && last && last.outcome === 'failed' && step.kind === 'click'
-            && journey.steps[last.reached - 1].tag === step.name) {
-          last.outcome = null;
-          last.tries += 1;
-          last.indexes.push(index);
-          open.set(key, last);
-          continue;
+        if (step.kind === 'click') {
+          attempt.clicked = attempt.beats[attempt.beats.length - 1];
+          attempt.accepted = false;
         }
-        if (step.kind === 'change' && active) {
-          active.indexes.push(index);
-          continue;
-        }
-        if (step.kind === 'response' && tags.has(step.name)) {
-          const owner = active || (last && at - Date.parse(steps[last.indexes[last.indexes.length - 1]].at) < 60000 ? last : null);
-          if (owner) {
-            owner.indexes.push(index);
-            if (isFailure(step) && owner.outcome !== 'completed') {
-              owner.failure = step;
-              close(owner, 'failed');
-            }
-          }
-          continue;
-        }
+      } else if (!attempt || (step.kind === 'event' && (attempt.saved || attempt.failed))) {
+        return;
+      } else if (step.kind === 'event') {
+        attempt.saved = step;
+      } else {
+        const beat = attempt.clicked;
+        if (beat) beat.failure = isFailure(step) ? step : null;
+        attempt.accepted = !isFailure(step);
+        if (isFailure(step)) attempt.failed = beat;
+        else if (!attempt.failed || attempt.failed.says === beat.says) attempt.failed = null;
       }
+      attempt.indexes.push(index);
+      attempt.lastAt = at;
+      attempt.endedAt = step.at;
+      if (step.req) attempt.req = step.req;
     });
-
-    for (const attempt of open.values()) {
-      const lastAt = Date.parse(steps[attempt.indexes[attempt.indexes.length - 1]].at);
-      attempt.outcome = NOW - lastAt > ABANDON_AFTER_MS ? 'abandoned' : 'in-progress';
-    }
     for (const attempt of attempts) {
-      attempt.startedAt = steps[attempt.indexes[0]].at;
-      attempt.endedAt = steps[attempt.indexes[attempt.indexes.length - 1]].at;
-      const withRequest = attempt.indexes.map((i) => steps[i]).filter((s) => s.req);
-      attempt.req = withRequest.length ? withRequest[withRequest.length - 1].req : null;
+      attempt.outcome = attempt.saved ? 'completed' : attempt.failed ? 'failed'
+        : NOW - attempt.lastAt <= ABANDON_AFTER_MS ? 'in-progress' : attempt.accepted ? 'not-saved' : 'abandoned';
+      attempt.about = attempt.failed || attempt.clicked || attempt.beats[attempt.beats.length - 1];
+      attempt.failure = attempt.failed && attempt.failed.failure;
     }
     return attempts;
   }
@@ -123,13 +103,12 @@
   }
 
   function outcomeText(attempt) {
-    const total = attempt.journey.steps.length;
-    const tries = attempt.tries > 1 ? `, tried ${attempt.tries} times` : '';
     switch (attempt.outcome) {
-      case 'completed': return 'Completed';
-      case 'failed': return `Failed at step ${attempt.reached} of ${total}${tries}`;
-      case 'abandoned': return `Stopped after step ${attempt.reached} of ${total}`;
-      default: return `In progress, step ${attempt.reached} of ${total}`;
+      case 'completed': return 'Saved by the server';
+      case 'failed': return `Failed at ${attempt.about.quoted}${attempt.about.tries > 1 ? `, tried ${attempt.about.tries} times` : ''}`;
+      case 'abandoned': return `Stopped after ${attempt.about.quoted}`;
+      case 'not-saved': return 'Accepted, no save recorded';
+      default: return 'In progress';
     }
   }
 
@@ -137,38 +116,41 @@
 
   function verdictFor(steps, attempts) {
     if (!attempts.length) {
-      return { tone: 'ok', title: 'No tracked journeys in this period.', detail: `${steps.length} steps recorded, all browsing.` };
+      return { tone: 'ok', title: 'No tagged actions in this period.', detail: `${steps.length} steps recorded, all browsing.` };
     }
     const latest = attempts[attempts.length - 1];
-    const name = latest.journey.name;
+    const name = latest.name;
     const same = attempts.filter((a) => a.key === latest.key);
     const earlierFailure = same.slice(0, -1).find((a) => a.outcome === 'failed');
     const when = shortFormat.format(new Date(latest.endedAt));
 
     if (latest.outcome === 'completed') {
-      const lastSays = latest.journey.steps[latest.journey.steps.length - 1].says;
       return {
         tone: 'ok',
         title: `${name}: completed${same.length > 1 ? ` on attempt ${same.length}` : ''}.`,
-        detail: `${lastSays} at ${when}, confirmed by the server${latest.req ? ` (${latest.req})` : ''}.`
+        detail: `Saved by the server at ${shortFormat.format(new Date(latest.saved.at))}${latest.req ? ` (${latest.req})` : ''}.`
           + (earlierFailure ? ` An earlier attempt failed: ${failureReason(earlierFailure.failure)}.` : '')
       };
     }
     if (latest.outcome === 'failed') {
       return {
-        tone: 'fail',
-        title: `${name}: failed at step ${latest.reached} of ${latest.journey.steps.length}.`,
-        detail: `The customer did try${latest.tries > 1 ? ` ${latest.tries} times` : ''}, but ${failureReason(latest.failure)}`
+        tone: latest.failure.status >= 400 && latest.failure.status < 500 ? 'unclear' : 'fail',
+        title: `${name}: failed at ${latest.about.quoted}.`,
+        detail: `The customer did try${latest.about.tries > 1 ? ` ${latest.about.tries} times` : ''}, but ${failureReason(latest.failure)}`
           + `${latest.failure.req ? ` (${latest.failure.req})` : ''} at ${when}.`
       };
     }
-    const reachedSays = latest.journey.steps[latest.reached - 1].says;
-    const next = latest.journey.steps[latest.reached];
+    if (latest.outcome === 'not-saved') {
+      return {
+        tone: 'unclear',
+        title: `${name}: accepted, but no save was recorded.`,
+        detail: `${latest.about.says} at ${when} and the server accepted it, but it did not record a save.`
+      };
+    }
     return {
       tone: 'unclear',
-      title: `${name}: stopped after step ${latest.reached} of ${latest.journey.steps.length}.`,
-      detail: `${reachedSays} on ${shortFormat.format(new Date(latest.endedAt))}, then nothing more. `
-        + `“${next.says}” never happened.`
+      title: latest.outcome === 'in-progress' ? `${name}: in progress.` : `${name}: stopped after ${latest.about.quoted}.`,
+      detail: `${latest.about.says} on ${shortFormat.format(new Date(latest.about.at))}, then nothing more. No save was recorded.`
     };
   }
 
@@ -195,19 +177,16 @@
 
   function renderJourneys() {
     const cards = state.attempts.map((attempt) => {
-      const total = attempt.journey.steps.length;
-      const bars = attempt.journey.steps.map((_, i) => {
-        const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
-        return el('i', { 'data-state': failedHere ? 'failed' : i < attempt.reached ? 'done' : null });
-      });
+      const bars = attempt.beats.map((b) => el('i', { 'data-state': b.failure ? 'failed' : 'done' }));
+      bars.push(el('i', { 'data-state': attempt.saved ? 'done' : null }));
       const card = el('button', {
         class: 'journey', type: 'button', 'data-outcome': attempt.outcome,
         'aria-pressed': String(state.selected === attempt)
       },
         el('div', { class: 'journey-top' },
-          el('span', { class: 'journey-name' }, attempt.journey.name),
+          el('span', { class: 'journey-name' }, attempt.name),
           el('span', { class: 'journey-when' }, shortFormat.format(new Date(attempt.startedAt)))),
-        el('div', { class: 'progress', 'aria-label': `${attempt.reached} of ${total} steps` }, bars),
+        el('div', { class: 'progress', 'aria-hidden': 'true' }, bars),
         el('p', { class: 'journey-outcome' }, outcomeText(attempt)),
         el('div', { class: 'journey-foot' },
           attempt.failure ? el('span', null, capitalize(failureReason(attempt.failure))) : el('span', null, attempt.req ? el('code', null, attempt.req) : '')));
@@ -218,15 +197,15 @@
       });
       return card;
     });
-    $('journeys').replaceChildren(...(cards.length ? cards : [el('p', { class: 'empty' }, 'No tracked journeys for this account yet.')]));
+    $('journeys').replaceChildren(...(cards.length ? cards : [el('p', { class: 'empty' }, 'No journeys for this account yet.')]));
     $('show-all').setAttribute('aria-pressed', String(state.selected === null));
   }
 
   // The timeline tells the story in moments: each journey attempt becomes one block that lists
-  // the journey's steps in order (done, failed or never reached), and plain browsing between
+  // what the customer did in order and whether it was saved, and plain browsing between
   // journeys collapses into a single line of pages.
 
-  const OUTCOME_LABEL = { completed: 'Completed', failed: 'Failed', 'not-saved': 'Not saved', abandoned: 'Stopped', 'in-progress': 'In progress' };
+  const OUTCOME_LABEL = { completed: 'Completed', failed: 'Failed', 'not-saved': 'Save not recorded', abandoned: 'Stopped', 'in-progress': 'In progress' };
 
   function segmentsFor(indexes) {
     const segments = [];
@@ -280,41 +259,25 @@
   }
 
   function storyBlock(attempt) {
-    const steps = attempt.indexes.map((i) => state.steps[i]);
-    const beats = [];
-    // Fields changed during the attempt show under the step they came before.
-    const firstAt = attempt.journey.steps.map((js) => (steps.find((s) => stepMatches(js, s)) || {}).at);
-    const changed = attempt.journey.steps.map(() => []);
-    steps.filter((s) => s.kind === 'change').forEach((c) => {
-      const next = firstAt.findIndex((at) => at && at >= c.at);
-      changed[next >= 0 ? next : Math.max(attempt.reached - 1, 0)].push(`Changed “${c.label || c.name}”`);
-    });
-    attempt.journey.steps.forEach((journeyStep, i) => {
-      const hits = steps.filter((step) => stepMatches(journeyStep, step));
-      const last = hits[hits.length - 1];
-      const reached = i < attempt.reached;
-      const failedHere = attempt.outcome === 'failed' && i === attempt.reached - 1;
-      const notes = changed[i].slice();
-      if (journeyStep.tag && hits.length > 1) notes.push(`Tried ${hits.length} times`);
-      if (journeyStep.server && last && last.req) notes.push(el('code', null, last.req));
-      if (!reached) notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Never happened');
-      const extra = [];
-      if (journeyStep.server && reached) extra.push(el('span', { class: 'badge badge-server' }, 'Server record'));
-      if (failedHere) {
-        extra.push(el('span', { class: 'beat-error' },
-          capitalize(failureReason(attempt.failure)) + (attempt.failure.req ? ` · ${attempt.failure.req}` : '')));
-      }
-      beats.push(beat(
-        failedHere ? 'fail' : reached ? 'done' : 'todo',
-        failedHere ? '✕' : reached ? '✓' : String(i + 1),
-        journeyStep.says,
-        notes,
-        extra.length ? el('span', { class: 'beat-extra' }, extra) : null,
-        reached && last ? last.at : null));
-    });
+    const beats = attempt.beats.map((b) => beat(
+      b.failure ? 'fail' : 'done',
+      b.failure ? '✕' : '✓',
+      b.says,
+      b.tries > 1 ? [`${b.tries} times`] : [],
+      b.failure ? el('span', { class: 'beat-extra' }, el('span', { class: 'beat-error' },
+        capitalize(failureReason(b.failure)) + (b.failure.req ? ` · ${b.failure.req}` : ''))) : null,
+      b.at));
+    const saved = attempt.saved;
+    beats.push(beat(
+      saved ? 'done' : 'todo',
+      saved ? '✓' : '',
+      'Saved by the server',
+      saved ? (saved.req ? [el('code', null, saved.req)] : []) : [attempt.outcome === 'in-progress' ? 'Not yet' : 'Not recorded'],
+      saved ? el('span', { class: 'beat-extra' }, el('span', { class: 'badge badge-server' }, 'Server record')) : null,
+      saved ? saved.at : null));
     return el('li', { class: 'story', 'data-outcome': attempt.outcome },
       el('div', { class: 'story-head' },
-        el('span', { class: 'story-name' }, attempt.journey.name),
+        el('span', { class: 'story-name' }, attempt.name),
         el('span', { class: 'pill', 'data-outcome': attempt.outcome }, OUTCOME_LABEL[attempt.outcome]),
         el('time', null, timeFormat.format(new Date(attempt.startedAt)))),
       el('ol', { class: 'beats' }, beats));
@@ -323,8 +286,8 @@
   function crumbText(step) {
     switch (step.kind) {
       case 'view': return data.pages[step.name] || step.name;
-      case 'click': return `Clicked “${step.label || step.name}”`;
-      case 'change': return `Changed “${step.label || step.name}”`;
+      case 'click':
+      case 'change': return says(step);
       case 'event': return data.events[step.name] || step.name;
       default: return step.name;
     }
@@ -360,7 +323,7 @@
     $('timeline').replaceChildren(...rows);
     const count = segments.filter((segment) => segment.type === 'journey').length;
     $('timeline-scope').textContent = state.selected
-      ? `${state.selected.journey.name}, ${shortFormat.format(new Date(state.selected.startedAt))}`
+      ? `${state.selected.name}, ${shortFormat.format(new Date(state.selected.startedAt))}`
       : `${count} journey${count === 1 ? '' : 's'}, ${state.steps.length} steps`;
   }
 
@@ -441,19 +404,19 @@
   function meaning() {
     const latest = state.attempts[state.attempts.length - 1];
     if (!latest) return null;
-    const name = latest.journey.name;
-    if (latest.outcome === 'completed') return `Every step of "${name}" completed, and the company's server recorded the result.`;
+    const name = latest.name;
+    if (latest.outcome === 'completed') return `The company's server recorded "${name}" as saved.`;
     if (latest.outcome === 'failed') {
-      return `The customer's browser reported a failure: ${failureReason(latest.failure)}. The customer's attempt at "${name}" did not go through because of it.`;
+      return `The customer's browser reported a failure: ${failureReason(latest.failure)}. No save of "${name}" was recorded for this attempt.`;
     }
     if (latest.outcome === 'in-progress') return `"${name}" was still in progress when this record was exported. Nothing had failed.`;
-    return `No failure was recorded. Nothing came after "${latest.journey.steps[latest.reached - 1].says}", so "${latest.journey.steps[latest.reached].says}" was never recorded. `
+    if (latest.outcome === 'not-saved') return `The server accepted the customer's last step in "${name}", but the company's server did not record it as saved.`;
+    return `No failure was recorded. Nothing came after: ${latest.about.says}. No save of "${name}" was recorded for this attempt. `
       + 'Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.';
   }
 
   function eventLabel(name) {
-    const journeyStep = Object.values(data.journeys).flatMap((j) => j.steps).find((s) => s.server === name);
-    return (data.events && data.events[name]) || (journeyStep && journeyStep.says) || `Recorded ${name}`;
+    return (data.events && data.events[name]) || `Recorded ${name}`;
   }
 
   function answer(status) {
@@ -466,8 +429,8 @@
     const who = step.source === 'server' ? 'Company server' : "Customer's browser";
     const request = step.req ? `, request ${step.req}` : '';
     const what = step.kind === 'view' ? (data.pages[step.name] ? `Opened ${data.pages[step.name]} (${step.name})` : `Opened ${step.name}`)
-      : step.kind === 'click' ? `Clicked "${step.label || step.name}" (${step.name})`
-      : step.kind === 'change' ? `Changed the field "${step.label || step.name}" (${step.name}), value not recorded`
+      : step.kind === 'click' ? `Clicked ${step.label ? `"${step.label}"` : 'a button'} (${step.name})`
+      : step.kind === 'change' ? `Changed ${step.label ? `the field "${step.label}"` : 'a field'} (${step.name}), value not recorded`
       : step.kind === 'event' ? `${eventLabel(step.name)} (${step.name})${request}`
       : `${answer(step.status)} to ${step.name}${request}`;
     return `${fullFormat.format(new Date(step.at))} | ${who} | ${what}`;
@@ -480,7 +443,7 @@
     if (means) lines.push('', 'WHAT THIS SHOWS', means);
     lines.push('', 'SEAL', `Intact. ${state.steps.length} steps checked when this record was exported; none was changed, removed or reordered.`,
       '', 'TIMELINE', ...state.steps.map(recordLine), '', 'ABOUT THIS RECORD',
-      "Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
+      "Browser steps are reported by the customer's browser and cover only the parts of the site the company tagged. "
       + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
       + 'Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. '
       + "Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. "

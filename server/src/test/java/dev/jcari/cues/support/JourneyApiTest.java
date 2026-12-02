@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 
-@TestPropertySource(properties = "cues.journeys-file=src/main/resources/demo-journeys.json")
+@TestPropertySource(properties = "cues.names-file=src/main/resources/demo-names.json")
 class JourneyApiTest extends IntegrationTest {
 
     @Test
@@ -26,10 +26,10 @@ class JourneyApiTest extends IntegrationTest {
                         view(1, "/account/plan"),
                         click(2, "cancel-subscription", "Cancel subscription"),
                         "{\"n\":3,\"id\":\"step3x\",\"t\":" + System.currentTimeMillis()
-                                + ",\"kind\":\"change\",\"name\":\"cancel-reason\",\"label\":\"Reason for jo@example.com\"}",
-                        click(4, "cancel-survey", "Submit"),
-                        click(5, "cancel-confirm", "Confirm cancellation"),
-                        response(6, "cancel-confirm", 500, "req_77"))))
+                                + ",\"kind\":\"change\",\"name\":\"cancel-subscription\",\"label\":\"Reason for jo@example.com\"}",
+                        click(4, "cancel-subscription", "Submit"),
+                        click(5, "cancel-subscription", "Confirm cancellation"),
+                        response(6, "cancel-subscription", 500, "req_77"))))
                 .andExpect(status().is2xxSuccessful());
 
         mvc.perform(get("/api/support/accounts/" + account + "/trail").with(httpBasic(REP, REP_PASSWORD)))
@@ -37,26 +37,25 @@ class JourneyApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.journeys.length()").value(1))
                 .andExpect(jsonPath("$.journeys[0].name").value("Cancel subscription"))
                 .andExpect(jsonPath("$.journeys[0].outcome").value("failed"))
-                .andExpect(jsonPath("$.journeys[0].reached").value(3))
                 .andExpect(jsonPath("$.journeys[0].failure.requestId").value("req_77"))
-                .andExpect(jsonPath("$.journeys[0].beats[2].state").value("failed"))
-                .andExpect(jsonPath("$.journeys[0].beats[3].state").value("todo"))
+                .andExpect(jsonPath("$.journeys[0].beats[3].state").value("failed"))
+                .andExpect(jsonPath("$.journeys[0].beats[4].state").value("todo"))
                 .andExpect(jsonPath("$.journeys[0].seqs.length()").value(5))
                 .andExpect(jsonPath("$.entries[?(@.kind == 'view')].label").value(hasItem("Subscription settings")))
                 .andExpect(jsonPath("$.entries[?(@.kind == 'change')].label").value(hasItem("Reason for [email]")))
                 .andExpect(jsonPath("$.summary.tone").value("fail"))
-                .andExpect(jsonPath("$.summary.title").value("Cancel subscription: failed at step 3 of 4."));
+                .andExpect(jsonPath("$.summary.title").value("Cancel subscription: failed at “Confirm cancellation”."));
 
         mvc.perform(get("/api/support/accounts/" + account + "/record").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("record-journey-1.txt")))
-                .andExpect(content().string(containsString("Cancel subscription: failed at step 3 of 4.")))
+                .andExpect(content().string(containsString("Cancel subscription: failed at “Confirm cancellation”.")))
                 .andExpect(content().string(containsString("The customer's browser reported a failure: the server failed with error 500.")))
                 .andExpect(content().string(containsString("Intact. ")))
                 .andExpect(content().string(containsString("| Customer's browser | Opened Subscription settings (/account/plan)")))
-                .andExpect(content().string(containsString("| Customer's browser | Changed the field \"Reason for [email]\" (cancel-reason), value not recorded")))
-                .andExpect(content().string(containsString("| Customer's browser | Clicked \"Submit\" (cancel-survey)")))
-                .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to cancel-confirm, request req_77")));
+                .andExpect(content().string(containsString("| Customer's browser | Changed the field \"Reason for [email]\" (cancel-subscription), value not recorded")))
+                .andExpect(content().string(containsString("| Customer's browser | Clicked \"Submit\" (cancel-subscription)")))
+                .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to cancel-subscription, request req_77")));
     }
 
     @Test
@@ -65,7 +64,7 @@ class JourneyApiTest extends IntegrationTest {
         mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
                 .content(batch(account, "visit-journey-2",
                         click(1, "cancel-subscription", "Cancel subscription"),
-                        click(2, "cancel-survey", "Submit"))))
+                        click(2, "cancel-subscription", "Submit"))))
                 .andExpect(status().is2xxSuccessful());
         mvc.perform(post("/v1/server-events").header("Authorization", "Bearer " + SERVER_KEY).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"id\":\"event-journey-2\",\"account\":\"journey-2\",\"name\":\"renewal-charged\"}"))

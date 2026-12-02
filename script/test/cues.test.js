@@ -243,24 +243,43 @@ function element({ tag = 'BUTTON', type, attrs = {}, text, legend, inFieldset = 
   return el;
 }
 
-test('a click on a field that takes input is not recorded as a click', () => {
-  const tagged = { 'data-cues': 'x' };
-  assert.equal(clickTarget(element({ tag: 'INPUT', type: 'text', attrs: tagged })), null);
-  assert.equal(clickTarget(element({ tag: 'INPUT', type: 'radio', attrs: tagged })), null);
-  assert.equal(clickTarget(element({ tag: 'SELECT', attrs: tagged })), null);
-  assert.equal(clickTarget(element({ tag: 'TEXTAREA', attrs: tagged })), null);
-  const submit = element({ tag: 'INPUT', type: 'submit', attrs: tagged });
+const BUTTON_INPUT = /^(button|submit|reset|image)$/;
+
+/** A tagged element with children, enough of the DOM for clickTarget. */
+function tree(el, parent) {
+  const isButton = () => /^(BUTTON|A|SUMMARY)$/.test(el.tagName) || el.role === 'button'
+    || (el.tagName === 'INPUT' && BUTTON_INPUT.test(el.type));
+  el.closest = (selector) => ((selector === '[data-cues]' ? el.tagged : isButton()) ? el : parent ? parent.closest(selector) : null);
+  el.contains = (other) => other === el || (el.children || []).some((child) => child.contains(other));
+  el.querySelector = () => (el.children || []).find((child) => child.closest('button') === child || child.field) || null;
+  (el.children || []).forEach((child) => tree(child, el));
+  return el;
+}
+
+test('inside a wrapper, clicks on buttons and links are recorded and nothing else is', () => {
+  const icon = { tagName: 'SVG' };
+  const button = { tagName: 'BUTTON', children: [icon] };
+  const submit = { tagName: 'INPUT', type: 'submit' };
+  const text = { tagName: 'P' };
+  const radio = { tagName: 'INPUT', type: 'radio', field: true };
+  const label = { tagName: 'LABEL', children: [radio] };
+  const outsideLink = { tagName: 'A', children: [{ tagName: 'DIV', tagged: true, children: [{ tagName: 'SPAN' }] }] };
+  const wrapper = tree({ tagName: 'DIV', tagged: true, children: [button, submit, text, label] });
+  tree(outsideLink);
+
+  assert.equal(clickTarget(icon), button);
   assert.equal(clickTarget(submit), submit);
-  const button = element({ attrs: tagged });
-  assert.equal(clickTarget(button), button);
-  assert.equal(clickTarget(element({ tag: 'LABEL', attrs: tagged })), null);
-  assert.equal(clickTarget(element()), null);
+  assert.equal(clickTarget(tree({ tagName: 'BUTTON' })), null);
   assert.equal(clickTarget(null), null);
+  const custom = tree({ tagName: 'SL-BUTTON', tagged: true });
+  assert.equal(clickTarget(custom), custom);
+  for (const element of [wrapper, text, label, radio, outsideLink.children[0].children[0]]) assert.equal(clickTarget(element), null);
 });
 
 test('a click never records what was typed', () => {
-  const custom = { ...element({ tag: 'SL-INPUT' }), value: 'typed-secret' };
-  assert.equal(clickLabel({ ...custom, innerText: '', querySelector: () => null }), '');
+  const custom = element({ tag: 'SL-INPUT', text: 'Thanks Jane Doe' });
+  assert.equal(clickLabel({ ...custom, value: 'typed-secret', querySelector: () => null }), null);
+  assert.equal(clickLabel({ ...element({ text: 'Too expensive', attrs: { role: 'radio' } }), querySelector: () => null }), null);
   const editor = { ...element({ tag: 'DIV', text: 'typed-secret' }), querySelector: () => null };
   assert.equal(clickLabel({ ...editor, isContentEditable: true }), null);
   assert.equal(clickLabel({ ...editor, querySelector: () => ({}) }), null);
@@ -276,4 +295,7 @@ test('a changed field is named without its value or its own label text', () => {
   assert.equal(fieldLabel(element({ ...radio, type: 'checkbox', legend: 'Topics' })), 'Topics');
   assert.equal(fieldLabel(element({ tag: 'INPUT', type: 'text', legend: 'Card', attrs: { 'aria-label': 'Card number' } })), 'Card number');
   assert.equal(fieldLabel(element({ tag: 'SELECT', legend: 'Plan', attrs: {} })), null);
+  const labelled = (around) => ({ ...element({ tag: 'SELECT' }), labels: [{ innerText: 'New plan', querySelector: () => around }] });
+  assert.equal(fieldLabel(labelled(null)), 'New plan');
+  assert.equal(fieldLabel(labelled({})), null);
 });

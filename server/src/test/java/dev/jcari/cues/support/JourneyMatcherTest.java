@@ -14,226 +14,308 @@ import org.junit.jupiter.api.Test;
 
 class JourneyMatcherTest {
 
-    private static final Journey CANCEL = new Journey("cancel", "Cancel subscription", List.of(
-            new Journey.Step("cancel-subscription", null, "Started cancelling"),
-            new Journey.Step("cancel-confirm", null, "Confirmed the cancellation"),
-            new Journey.Step(null, "cancellation-saved", "Cancellation saved")));
-    private static final Journey CARD = new Journey("card", "Update payment card", List.of(
-            new Journey.Step("card-edit", null, "Opened the card form"),
-            new Journey.Step("card-save", null, "Saved the new card"),
-            new Journey.Step(null, "card-updated", "Card updated")));
+    private static final String TAG = "cancel-subscription";
     private static final Instant START = Instant.parse("2026-11-20T19:54:00Z");
 
     private final List<Trail.Entry> entries = new ArrayList<>();
     private long seq;
 
-    private void step(String kind, String source, String name, Integer status, String requestId, long atSeconds) {
+    private String visit = "visit1";
+
+    private void step(String kind, String source, String name, String label, Integer status, String requestId, long atSeconds) {
         seq++;
-        entries.add(new Trail.Entry("step", seq, kind, source, name, null, status, requestId, Map.of(),
-                START.plusSeconds(atSeconds), START.plusSeconds(atSeconds), "visit1", (int) seq, null, false, false));
+        entries.add(new Trail.Entry("step", seq, kind, source, name, label, status, requestId, Map.of(),
+                START.plusSeconds(atSeconds), START.plusSeconds(atSeconds), visit, (int) seq, null, false, false));
     }
 
-    private void click(String tag, long at) {
-        step("click", "browser", tag, null, null, at);
+    private void click(String label, long at) {
+        step("click", "browser", TAG, label, null, null, at);
     }
 
-    private void response(String tag, int status, String requestId, long at) {
-        step("response", "browser", tag, status, requestId, at);
+    private void answer(String label, int status, String requestId, long at) {
+        step("response", "browser", TAG, label, status, requestId, at);
     }
 
-    private void event(String name, String requestId, long at) {
-        step("event", "server", name, null, requestId, at);
+    private void response(int status, String requestId, long at) {
+        step("response", "browser", TAG, null, status, requestId, at);
+    }
+
+    private void saved(String requestId, long at) {
+        step("event", "server", TAG, null, null, requestId, at);
     }
 
     private List<JourneyAttempt> match(long nowSeconds) {
-        return JourneyMatcher.match(entries, List.of(CANCEL, CARD), START.plusSeconds(nowSeconds));
+        return JourneyMatcher.match(entries, START.plusSeconds(nowSeconds));
+    }
+
+    private List<String> outcomes() {
+        return match(120 * 60).stream().map(JourneyAttempt::outcome).toList();
+    }
+
+    private Summary summary() {
+        return Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), match(120 * 60));
+    }
+
+    private void startAndConfirm(long at) {
+        click("Cancel subscription", at);
+        click("Confirm", at + 5);
     }
 
     @Test
-    void allStepsInOrderComplete() {
-        step("view", "browser", "/account/plan", null, null, 0);
-        click("cancel-subscription", 2);
-        click("cancel-confirm", 9);
-        event("cancellation-saved", "req_1", 10);
-        response("cancel-confirm", 200, "req_1", 10);
+    void everythingUnderOneNameIsOneAttemptAndTheServersEventCompletesIt() {
+        step("view", "browser", "/account/plan", null, null, null, 0);
+        click("Cancel subscription", 2);
+        step("change", "browser", TAG, "Why are you leaving?", null, null, 5);
+        click("Confirm", 9);
+        saved("req_1", 10);
+        response(200, "req_1", 10);
 
-        List<JourneyAttempt> attempts = match(60);
+        JourneyAttempt attempt = match(60).getFirst();
 
-        assertEquals(1, attempts.size());
-        JourneyAttempt attempt = attempts.getFirst();
+        assertEquals("Cancel subscription", attempt.name());
         assertEquals("completed", attempt.outcome());
-        assertEquals(3, attempt.reached());
-        assertEquals("req_1", attempt.requestId());
-        assertEquals(List.of("done", "done", "done"), attempt.beats().stream().map(JourneyAttempt.Beat::state).toList());
-        assertEquals(List.of(2L, 3L, 4L, 5L), attempt.seqs());
+        assertEquals(List.of("Clicked “Cancel subscription”", "Changed “Why are you leaving?”", "Clicked “Confirm”", "Saved by the server"),
+                attempt.beats().stream().map(JourneyAttempt.Beat::says).toList());
+        assertEquals(List.of("done", "done", "done", "done"), attempt.beats().stream().map(JourneyAttempt.Beat::state).toList());
+        assertEquals(List.of(2L, 3L, 4L, 5L, 6L), attempt.seqs());
     }
 
     @Test
-    void serverErrorFailsTheStepItAnswers() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 500, "req_9", 6);
+    void aServerErrorFailsTheStepItAnswers() {
+        startAndConfirm(0);
+        response(500, "req_9", 6);
 
         JourneyAttempt attempt = match(60).getFirst();
 
         assertEquals("failed", attempt.outcome());
-        assertEquals(2, attempt.reached());
-        assertEquals(500, attempt.failure().status());
+        assertEquals("“Confirm”", attempt.last());
         assertEquals("req_9", attempt.failure().requestId());
         assertEquals(List.of("done", "failed", "todo"), attempt.beats().stream().map(JourneyAttempt.Beat::state).toList());
-        assertNull(attempt.beats().get(2).at());
+        assertNull(attempt.beats().getLast().at());
     }
 
     @Test
-    void clickingTheFailedStepAgainIsAnotherTryOfTheSameAttempt() {
-        click("card-edit", 0);
-        click("card-save", 5);
-        response("card-save", 0, null, 15);
-        click("card-save", 20);
-        response("card-save", 0, null, 30);
+    void clickingAgainCountsAsAnotherTry() {
+        click("Confirm", 5);
+        response(0, null, 15);
+        click("Confirm", 20);
+        response(0, null, 30);
 
-        List<JourneyAttempt> attempts = match(60);
-
-        assertEquals(1, attempts.size());
-        assertEquals("failed", attempts.getFirst().outcome());
-        assertEquals(2, attempts.getFirst().tries());
-        assertEquals("the request never reached the server", attempts.getFirst().failure().reason());
+        assertEquals(1, match(60).size());
+        assertEquals(2, match(60).getFirst().tries());
+        assertEquals("the request never reached the server", match(60).getFirst().failure().reason());
     }
 
     @Test
-    void startingOverMakesANewAttempt() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 500, "req_a", 6);
-        click("cancel-subscription", 120);
-        click("cancel-confirm", 125);
-        event("cancellation-saved", "req_b", 126);
+    void aRetryThatIsSavedCompletesTheAttempt() {
+        startAndConfirm(0);
+        response(500, "req_a", 6);
+        click("Confirm", 20);
+        response(200, "req_b", 21);
+        saved("req_b", 21);
 
-        List<JourneyAttempt> attempts = match(200);
+        assertEquals(List.of("completed"), outcomes());
+        assertNull(match(60).getFirst().failure());
+    }
 
-        assertEquals(List.of("failed", "completed"), attempts.stream().map(JourneyAttempt::outcome).toList());
+    @Test
+    void laterClicksAndOtherAnswersDoNotHideAFailure() {
+        startAndConfirm(0);
+        response(500, "req_a", 6);
+        click("Close", 10);
+        click("Send feedback", 12);
+        response(200, "req_b", 13);
+
+        assertEquals(List.of("failed"), outcomes());
+        assertEquals("“Confirm”", match(60).getFirst().last());
+    }
+
+    @Test
+    void closingAfterTheSaveStaysCompleted() {
+        startAndConfirm(0);
+        response(200, "req_a", 6);
+        saved("req_a", 6);
+        click("Close", 10);
+
+        assertEquals(List.of("completed"), outcomes());
+    }
+
+    @Test
+    void aNewTryAfterTheSaveIsItsOwnAttempt() {
+        startAndConfirm(0);
+        response(200, "req_a", 6);
+        saved("req_a", 6);
+        click("Confirm", 10);
+        response(500, "req_b", 11);
+
+        assertEquals(List.of("completed", "failed"), outcomes());
+        assertTrue(summary().detail().contains("An earlier attempt was saved by the server"), summary().detail());
+    }
+
+    @Test
+    void aClickOnThePageAfterTheSaveStaysCompleted() {
+        startAndConfirm(0);
+        response(200, "req_a", 6);
+        saved("req_a", 6);
+        visit = "visit2";
+        click("Done", 60);
+
+        assertEquals(List.of("completed"), outcomes());
+        assertTrue(summary().detail().endsWith("After that: Clicked “Done”."), summary().detail());
+    }
+
+    @Test
+    void theVerdictFollowsTheJourneyUsedLast() {
+        click("Cancel subscription", 0);
+        step("click", "browser", "apply-coupon", "Apply", null, null, 10);
+        click("Confirm", 20);
+        response(500, "req_a", 21);
+
+        assertEquals("Cancel subscription: failed at “Confirm”.", summary().title());
+    }
+
+    @Test
+    void anAnswerBelongsToTheClickItCarriesTheLabelOf() {
+        click("Confirm", 0);
+        click("Close", 1);
+        answer("Confirm", 500, "req_a", 2);
+        answer("Close", 200, "req_b", 3);
+        click("Send feedback", 5);
+        answer("Send feedback", 404, "req_c", 6);
+
+        assertEquals("Cancel subscription: failed at “Confirm”.", summary().title());
+    }
+
+    @Test
+    void aClickAfterAnAcceptedRequestDoesNotHideIt() {
+        startAndConfirm(0);
+        response(200, "req_a", 6);
+        click("Close", 8);
+
+        assertTrue(summary().detail().contains("the server accepted “Confirm”"), summary().detail());
+    }
+
+    @Test
+    void aSaveUnderAnotherRequestDoesNotCompleteAnAcceptedStep() {
+        click("Submit survey", 0);
+        response(200, "req_survey", 1);
+        saved("req_agent", 20 * 60);
+
+        assertEquals(List.of("not-saved"), outcomes());
+    }
+
+    @Test
+    void aSaveDoesNotReachBackToAnOlderAttempt() {
+        startAndConfirm(0);
+        response(500, "req_a", 6);
+        saved("req_b", 60 * 60);
+        answer("Confirm", 200, "req_b", 60 * 60);
+
+        assertEquals(List.of("failed"), outcomes());
     }
 
     @Test
     void quietAttemptsAreAbandonedAndRecentOnesInProgress() {
-        click("cancel-subscription", 0);
+        click("Cancel subscription", 0);
 
         assertEquals("in-progress", match(60).getFirst().outcome());
         assertEquals("abandoned", match(31 * 60).getFirst().outcome());
-        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), match(31 * 60));
-        assertEquals("Cancel subscription: stopped after step 1 of 3.", summary.title());
-        assertTrue(summary.detail().endsWith(", then nothing more. “Confirmed the cancellation” never happened."), summary.detail());
+        assertEquals("Cancel subscription: stopped after “Cancel subscription”.", summary().title());
+        assertTrue(summary().detail().endsWith(", then nothing more. No save was recorded."), summary().detail());
     }
 
     @Test
-    void anAcceptedRequestWhoseResultWasNeverRecordedIsNotBlamedOnTheCustomer() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 200, "req_ok", 6);
+    void halfAnHourLaterIsANewAttempt() {
+        click("Cancel subscription", 0);
+        click("Cancel subscription", 31 * 60);
 
-        JourneyAttempt attempt = match(31 * 60).getFirst();
-
-        assertEquals("not-saved", attempt.outcome());
-        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), List.of(attempt));
-        assertEquals("Cancel subscription: accepted, but never saved.", summary.title());
+        assertEquals(List.of("abandoned", "abandoned"), outcomes());
     }
 
     @Test
-    void aRefusedRequestFailsTheStep() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 409, "req_no", 6);
+    void anAcceptedRequestThatWasNeverSavedIsNotBlamedOnTheCustomer() {
+        startAndConfirm(0);
+        response(200, "req_ok", 6);
 
-        JourneyAttempt attempt = match(60).getFirst();
-
-        assertEquals("failed", attempt.outcome());
-        assertEquals("the server refused it with error 409", attempt.failure().reason());
-        assertEquals("unclear", Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), List.of(attempt)).tone());
+        assertEquals(List.of("not-saved"), outcomes());
+        assertEquals("Cancel subscription: accepted, but no save was recorded.", summary().title());
     }
 
     @Test
-    void aServerEventThatArrivesBeforeTheBrowsersStepsStillCompletes() {
-        event("cancellation-saved", "req_1", 10);
-        click("cancel-subscription", 2);
-        click("cancel-confirm", 9);
-        response("cancel-confirm", 200, "req_1", 10);
+    void aRefusalIsNotPaintedAsAFault() {
+        startAndConfirm(0);
+        response(409, "req_no", 6);
 
-        assertEquals("completed", match(31 * 60).getFirst().outcome());
+        assertEquals("the server refused it with error 409", match(60).getFirst().failure().reason());
+        assertEquals("unclear", summary().tone());
     }
 
     @Test
-    void aServerEventCompletesTheAttemptWithItsRequestId() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 200, "req_a", 6);
-        event("cancellation-saved", "req_b", 66);
-        click("cancel-subscription", 60);
-        click("cancel-confirm", 65);
-        response("cancel-confirm", 200, "req_b", 66);
+    void aSaveThatArrivesBeforeTheBrowsersStepsStillCompletes() {
+        saved("req_1", 10);
+        startAndConfirm(4);
+        response(200, "req_1", 10);
 
-        assertEquals(List.of("not-saved", "completed"), match(31 * 60).stream().map(JourneyAttempt::outcome).toList());
+        assertEquals(List.of("completed"), outcomes());
+    }
+
+    @Test
+    void aSaveGoesToTheAttemptWithItsRequestId() {
+        startAndConfirm(0);
+        response(200, "req_a", 6);
+        saved("req_b", 40 * 60 + 6);
+        startAndConfirm(40 * 60);
+        response(200, "req_b", 40 * 60 + 6);
+
+        assertEquals(List.of("not-saved", "completed"), outcomes());
     }
 
     @Test
     void aSaveWhoseAnswerNeverReachedTheBrowserCompletesAndKeepsTheFailure() {
-        event("cancellation-saved", "req_1", 10);
-        click("cancel-subscription", 2);
-        click("cancel-confirm", 9);
-        response("cancel-confirm", 0, null, 20);
+        saved("req_1", 10);
+        startAndConfirm(4);
+        response(0, null, 20);
 
-        List<JourneyAttempt> attempts = match(60);
-
-        assertEquals("completed", attempts.getFirst().outcome());
-        Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), attempts);
-        assertEquals("ok", summary.tone());
-        assertTrue(summary.detail().endsWith("The browser also reported that the request never reached the server."), summary.detail());
+        assertEquals(List.of("completed"), outcomes());
+        assertEquals("ok", summary().tone());
+        assertTrue(summary().detail().endsWith("The browser also reported that the request never reached the server."), summary().detail());
     }
 
     @Test
-    void aSaveBySomeoneElseNeverHidesAFailedAttempt() {
-        click("cancel-subscription", 0);
-        event("cancellation-saved", "req_agent", 3);
-        click("cancel-confirm", 5);
-        response("cancel-confirm", 409, "req_1", 6);
-        event("cancellation-saved", "req_agent2", 30);
+    void aSaveBySomeoneElseNeverHidesAFailure() {
+        startAndConfirm(0);
+        response(409, "req_1", 6);
+        saved("req_agent", 30);
 
-        assertEquals("failed", match(60).getFirst().outcome());
+        assertEquals(List.of("failed"), outcomes());
+        assertTrue(summary().detail().contains("could not be tied to this attempt"), summary().detail());
     }
 
     @Test
     void aSaveThatTheCustomerSawFailKeepsBothFacts() {
-        click("cancel-subscription", 0);
-        click("cancel-confirm", 5);
-        event("cancellation-saved", "req_1", 6);
-        response("cancel-confirm", 500, "req_1", 6);
+        startAndConfirm(0);
+        saved("req_1", 6);
+        response(500, "req_1", 6);
 
-        JourneyAttempt attempt = match(60).getFirst();
-
-        assertEquals("completed", attempt.outcome());
-        assertEquals(500, attempt.failure().status());
+        assertEquals("completed", match(60).getFirst().outcome());
+        assertEquals(500, match(60).getFirst().failure().status());
     }
 
     @Test
     void aSaveLongBeforeOrAfterAnAttemptDoesNotCompleteIt() {
-        event("cancellation-saved", "req_old", 0);
-        click("cancel-subscription", 100);
-        click("cancel-confirm", 105);
-        response("cancel-confirm", 500, "req_new", 106);
-        event("cancellation-saved", "req_later", 106 + 31 * 60);
+        saved("req_old", 0);
+        startAndConfirm(100);
+        saved("req_later", 105 + 31 * 60);
 
-        assertEquals("failed", match(120 * 60).getFirst().outcome());
+        assertEquals(List.of("abandoned"), outcomes());
     }
 
     @Test
     void gapsInsideAnAttemptAreCounted() {
-        click("cancel-subscription", 0);
+        click("Cancel subscription", 0);
         entries.add(new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(),
                 START.plusSeconds(1), null, "visit1", 1, 2, true, false));
 
-        JourneyAttempt attempt = match(31 * 60).getFirst();
-
-        assertEquals("abandoned", attempt.outcome());
-        assertEquals(2, attempt.missing());
+        assertEquals(2, match(31 * 60).getFirst().missing());
     }
-
 }

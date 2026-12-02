@@ -189,16 +189,6 @@ class LedgerRepository {
                 .list();
     }
 
-    /** The visible text of the latest click on {@code tag} since {@code since}, if any. */
-    Optional<String> lastClickLabel(String tag, Instant since) {
-        return jdbc.sql("select label from steps where kind in ('click', 'change') and name = :tag and label is not null "
-                        + "and received_at >= :since order by received_at desc limit 1")
-                .param("tag", tag)
-                .param("since", timestamp(since))
-                .query(String.class)
-                .optional();
-    }
-
     /** The accounts {@code rep} opened, latest first, with when each was last opened. */
     List<Opened> openedBy(String rep, int limit) {
         return jdbc.sql("select account, max(received_at) as opened_at from steps where kind = 'access' and name = :rep "

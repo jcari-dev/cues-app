@@ -32,56 +32,11 @@ class SummaryTest {
     }
 
     @Test
-    void serverErrorAfterTheLastClickIsAFailure() {
+    void withoutATaggedActionTheVerdictSaysSo() {
         add(Kind.VIEW, "/account/plan", null, null, 1);
-        add(Kind.CLICK, "cancel-confirm", "Confirm cancellation", null, 2);
-        add(Kind.RESPONSE, "cancel-confirm", null, 500, 3);
-
-        Summary summary = summary();
-
-        assertEquals("fail", summary.tone());
-        assertEquals("Clicked “Confirm cancellation”. The server failed.", summary.title());
-        assertTrue(summary.detail().contains("error 500"));
-        assertTrue(summary.detail().contains("req_8f2a"));
-        assertEquals("1", summary.facts().get(1).value());
-    }
-
-    @Test
-    void acceptedClickIsOk() {
-        add(Kind.CLICK, "cancel-confirm", "Confirm cancellation", null, 1);
-        add(Kind.RESPONSE, "cancel-confirm", null, 200, 2);
-
-        assertEquals("ok", summary().tone());
-    }
-
-    @Test
-    void rejectedClickIsUnclear() {
-        add(Kind.CLICK, "cancel-confirm", null, null, 1);
-        add(Kind.RESPONSE, "cancel-confirm", null, 403, 2);
-
-        Summary summary = summary();
-
-        assertEquals("unclear", summary.tone());
-        assertEquals("Clicked “cancel-confirm”. The server turned it down.", summary.title());
-    }
-
-    @Test
-    void clickWithoutAnswerIsUnclear() {
-        add(Kind.CLICK, "cancel-subscription", "Cancel subscription", null, 1);
 
         assertEquals("unclear", summary().tone());
-        assertTrue(summary().title().contains("no server answer"));
-    }
-
-    @Test
-    void networkErrorIsAFailure() {
-        add(Kind.CLICK, "cancel-confirm", null, null, 1);
-        add(Kind.RESPONSE, "cancel-confirm", null, 0, 2);
-
-        Summary summary = summary();
-
-        assertEquals("fail", summary.tone());
-        assertTrue(summary.title().endsWith("The request never reached the server."));
+        assertEquals("No tagged actions in this period.", summary().title());
     }
 
     @Test

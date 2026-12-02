@@ -35,12 +35,12 @@ public class TrailService {
     static final int MAX_RECENT = 8;
 
     private final LedgerService ledger;
-    private final JourneyCatalog catalog;
+    private final Names names;
     private final Clock clock;
 
-    TrailService(LedgerService ledger, JourneyCatalog catalog, Clock clock) {
+    TrailService(LedgerService ledger, Names names, Clock clock) {
         this.ledger = ledger;
-        this.catalog = catalog;
+        this.names = names;
         this.clock = clock;
     }
 
@@ -57,7 +57,7 @@ public class TrailService {
         List<Gap> gaps = Gap.find(steps);
         ChainCheck chain = ledger.verify(query.account());
         List<Trail.Entry> entries = merge(steps, gaps);
-        List<JourneyAttempt> journeys = JourneyMatcher.match(entries, catalog.journeys(), clock.instant());
+        List<JourneyAttempt> journeys = JourneyMatcher.match(entries, clock.instant());
         Summary summary = Summary.of(query.account(), steps, gaps, chain, query.zone(), journeys);
         int total = entries.size();
         if (query.search() != null && !query.search().isBlank()) {
@@ -147,8 +147,8 @@ public class TrailService {
     private Trail.Entry stepEntry(Step step) {
         boolean problem = Summary.isFailure(step) || (step.kind() == Kind.RESPONSE && step.status() != null && step.status() >= 400);
         boolean minor = step.kind() == Kind.VIEW || step.kind() == Kind.ACCESS;
-        String label = step.kind() == Kind.VIEW ? catalog.pageName(step.name())
-                : step.kind() == Kind.EVENT && step.label() == null ? catalog.eventLabel(step.name()) : step.label();
+        String label = step.kind() == Kind.VIEW ? names.page(step.name())
+                : step.kind() == Kind.EVENT && step.label() == null ? names.event(step.name()) : step.label();
         return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
                 label, step.status(), step.requestId(), detail(step.detail()), step.occurredAt(),
                 step.receivedAt(), step.visit(), step.visitN(), null, problem, minor);

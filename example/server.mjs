@@ -1,9 +1,7 @@
 // A sample subscription app connected to Cues. Needs Node 20.6 or later, no packages.
 //
 // Before starting Cues:
-//   1. Add http://localhost:3000 to CUES_ALLOWED_ORIGINS in .env.
-//   2. Copy example/config/journeys.json to config/journeys.json and set
-//      CUES_JOURNEYS_FILE=/config/journeys.json in .env.
+//   Add http://localhost:3000 to CUES_ALLOWED_ORIGINS in .env.
 //
 // Then, from the repository root:
 //   node --env-file=.env example/server.mjs
@@ -79,7 +77,7 @@ async function cancel(request, requestId) {
       return 400;
     }
   }
-  await recordEvent('cancellation-saved', requestId, { plan: 'monthly' });
+  await recordEvent('cancel-subscription', requestId, { plan: 'monthly' });
   return 200;
 }
 

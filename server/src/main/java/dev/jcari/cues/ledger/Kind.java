@@ -6,9 +6,9 @@ import java.util.Locale;
 public enum Kind {
     /** A page was opened. The name is the cleaned path. */
     VIEW,
-    /** A tagged element was clicked. The name is its tag. */
+    /** A button or link with a tag on it or around it was clicked. The name is the tag. */
     CLICK,
-    /** The customer changed a tagged form field. The name is its tag; the value is never recorded. */
+    /** The customer changed a form field with a tag on it or around it. The name is its tag; the value is never recorded. */
     CHANGE,
     /** The server answered a request that a tagged click started. The name is the click's tag. */
     RESPONSE,

@@ -79,7 +79,7 @@ class DemoController {
                     .body(Map.of("error", "The subscription service did not answer. Nothing was changed."));
         }
         ingest.acceptServerEvent("Bearer " + properties.serverKey(), new ServerEvent(
-                UUID.randomUUID().toString(), request.account(), "cancellation-saved", requestId,
+                UUID.randomUUID().toString(), request.account(), "cancel-subscription", requestId,
                 Map.of("plan", "plus", "renewal", "off")));
         return ResponseEntity.ok()
                 .header("x-request-id", requestId)

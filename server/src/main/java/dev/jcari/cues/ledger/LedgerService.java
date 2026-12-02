@@ -164,11 +164,6 @@ public class LedgerService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<String> lastClickLabel(String tag, Instant since) {
-        return repository.lastClickLabel(tag, since);
-    }
-
-    @Transactional(readOnly = true)
     public List<Opened> openedBy(String rep, int limit) {
         return repository.openedBy(rep, limit);
     }

@@ -63,7 +63,7 @@ class SupportApiTest extends IntegrationTest {
         mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.tone").value("fail"))
-                .andExpect(jsonPath("$.summary.title").value("Clicked “Confirm cancellation”. The server failed."))
+                .andExpect(jsonPath("$.summary.title").value("Cancel confirm: failed at “Confirm cancellation”."))
                 .andExpect(jsonPath("$.chain.intact").value(true))
                 .andExpect(jsonPath("$.entries[?(@.type == 'gap')].missing").value(1))
                 .andExpect(jsonPath("$.entries[?(@.kind == 'access')].name").value(REP));
@@ -93,10 +93,10 @@ class SupportApiTest extends IntegrationTest {
         mvc.perform(get("/api/support/alerts")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/support/alerts").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].title").value("“Pay now” failed for 2 customers"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].title").value("“Alert pay” failed for 2 customers"))
                 .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].detail").value("The server failed. Latest error: 503."))
                 .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].example").value("alerts-2"))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].title").value("“Save card” got no answer for 2 customers"))
+                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].title").value("“Alert save” got no answer for 2 customers"))
                 .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].detail").value("The browser got no reply."))
                 .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].tone").value("warn"))
                 .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-refused')]").isEmpty());

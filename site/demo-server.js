@@ -97,7 +97,7 @@
       const id = requestId();
       if (mode === 'fail') return json({ error: 'The billing service did not answer.' }, 500, { 'x-request-id': id });
       // A real backend records what it actually did, which is the strongest evidence in a dispute.
-      await append({ source: 'server', kind: 'event', name: 'cancellation-saved', requestId: id, at: new Date().toISOString() });
+      await append({ source: 'server', kind: 'event', name: 'cancel-subscription', requestId: id, at: new Date().toISOString() });
       return json({ status: 'cancelled' }, 200, { 'x-request-id': id });
     }
     return json({ error: 'Not found' }, 404);

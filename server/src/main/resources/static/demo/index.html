@@ -33,28 +33,31 @@
           <span id="plan-state" class="state">Active</span>
         </div>
 
-        <div id="actions" class="actions">
-          <button class="button danger" type="button" data-cues="cancel-subscription" id="cancel">Cancel subscription</button>
-          <button class="button" type="button" data-cues="keep-plan" id="keep">Keep my plan</button>
-        </div>
-
-        <div id="survey" class="confirm" hidden>
-          <fieldset class="reason-group">
-            <legend><b>Sorry to see you go.</b> Why are you leaving?</legend>
-            <label><input type="radio" name="reason" data-cues="cancel-reason"> Too expensive</label>
-            <label><input type="radio" name="reason" data-cues="cancel-reason"> Not using it</label>
-          </fieldset>
-          <div class="actions">
-            <button class="button" type="button" data-cues="cancel-survey" id="survey-submit">Submit</button>
+        <div data-cues="cancel-subscription">
+          <div id="actions" class="actions">
+            <button class="button danger" type="button" id="cancel">Cancel subscription</button>
+            <button class="button" type="button" id="keep">Keep my plan</button>
           </div>
-        </div>
 
-        <div id="confirm" class="confirm" hidden>
-          <p><b>Thanks! One last step.</b> Your plan stays active until you confirm.</p>
-          <div class="actions">
-            <button class="button danger" type="button" data-cues="cancel-confirm" id="confirm-yes">Confirm cancellation</button>
-            <button class="button" type="button" data-cues="cancel-back" id="confirm-no">Go back</button>
+          <div id="survey" class="confirm" hidden>
+            <fieldset class="reason-group">
+              <legend><b>Sorry to see you go.</b> Why are you leaving?</legend>
+              <label><input type="radio" name="reason"> Too expensive</label>
+              <label><input type="radio" name="reason"> Not using it</label>
+            </fieldset>
+            <div class="actions">
+              <button class="button" type="button" id="survey-submit">Submit</button>
+            </div>
           </div>
+
+          <div id="confirm" class="confirm" hidden>
+            <p><b>Thanks! One last step.</b> Your plan stays active until you confirm.</p>
+            <div class="actions">
+              <button class="button danger" type="button" id="confirm-yes">Confirm cancellation</button>
+              <button class="button" type="button" id="confirm-no">Go back</button>
+            </div>
+          </div>
+
         </div>
 
         <p id="outcome" class="outcome" role="status" hidden></p>
@@ -82,7 +85,7 @@
         <h3>What is happening</h3>
         <ul>
           <li>The page asked its backend for a signed token for <b id="account-2">this account</b>. The browser never chooses its account.</li>
-          <li>Only buttons and fields tagged with <code>data-cues</code> are recorded. Nothing you type or pick is.</li>
+          <li>Only what is inside an element with <code>data-cues</code> is recorded. Nothing you type or pick is.</li>
           <li>The cancel request is linked to the click before it, with its status code and request id.</li>
         </ul>
         <button id="new-account" class="link" type="button">Start over with a new account</button>

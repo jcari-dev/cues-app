@@ -83,9 +83,9 @@ Java: use `CuesToken` from `sdk-java`.
 | `n` | Step number within the visit, from 1. A missing number is shown as a gap. |
 | `id` | 6 to 40 of `A-Z a-z 0-9 _ -`. Unique within the visit. Resending the same id is ignored, so retries are safe. |
 | `t` | Client time in epoch milliseconds. Ignored if it is more than 5 minutes from server time, and the receive time is used instead. |
-| `kind` | `view`, `click`, `change` or `response`. A `change` says a tagged form field changed; it never carries the value. |
+| `kind` | `view`, `click`, `change` or `response`. A `change` says a form field changed; it never carries the value. |
 | `name` | For a view, the page path. Otherwise the tag: 1 to 64 of `a-z 0-9 . _ -`, starting with a letter or digit. |
-| `label` | Optional. For a click, the visible text of the clicked element. For a change, the field's name, such as its `aria-label`. |
+| `label` | Optional. For a click, the visible text of the clicked element. For a change, the field's name, such as its `aria-label`. For a response, the label of the click it answers. |
 | `status` | Required for a response: 0 to 599. Use 0 when the request never reached the server. |
 | `req` | Optional request id from the server's `x-request-id` header. |
 
@@ -99,7 +99,7 @@ The answer is `{"accepted": n}`, the number of new steps stored.
 {
   "id": "3f2b8c1e-9a4d-4f6b-8e2a-1c5d7e9f0a1b",
   "account": "4812",
-  "name": "cancellation-saved",
+  "name": "cancel-subscription",
   "requestId": "req_8f2a",
   "data": { "plan": "monthly" }
 }

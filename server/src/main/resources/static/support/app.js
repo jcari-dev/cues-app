@@ -67,13 +67,13 @@
         };
       case 'click':
         return {
-          main: ['Clicked ', el('b', null, highlighted(entry.label || entry.name))],
-          sub: entry.label ? [el('code', null, highlighted(entry.name))] : null
+          main: ['Clicked ', el('b', null, highlighted(entry.label || 'a button'))],
+          sub: [el('code', null, highlighted(entry.name))]
         };
       case 'change':
         return {
-          main: ['Changed ', el('b', null, highlighted(entry.label || entry.name))],
-          sub: ['Value not recorded', entry.label ? [' · ', el('code', null, highlighted(entry.name))] : null]
+          main: ['Changed ', el('b', null, highlighted(entry.label || 'a field'))],
+          sub: ['Value not recorded · ', el('code', null, highlighted(entry.name))]
         };
       case 'response': {
         const status = entry.status;
@@ -139,10 +139,10 @@
     return rows;
   }
 
-  // Story view: each journey attempt is one block listing the journey's steps in order, page
+  // Story view: each journey attempt is one block listing what the customer did in order, page
   // views between journeys fold into one line, and anything else keeps its own row.
 
-  const OUTCOMES = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'not-saved': 'Not saved', 'in-progress': 'In progress' };
+  const OUTCOMES = { completed: 'Completed', failed: 'Failed', abandoned: 'Stopped', 'not-saved': 'Save not recorded', 'in-progress': 'In progress' };
 
   function laterText(ms) {
     const minutes = Math.round(ms / 60000);
@@ -191,37 +191,27 @@
     return segments;
   }
 
-  function beatRow(attempt, beat, index, changes) {
-    const notes = changes.map((change) => `Changed “${change.label || change.name}”`);
-    if (!beat.server && beat.tries > 1) notes.push(`Tried ${beat.tries} times`);
+  function beatRow(attempt, beat) {
+    const notes = [];
+    if (beat.tries > 1) notes.push(`${beat.tries} times`);
     if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
-    if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : beat.server ? 'Never recorded' : 'Never happened');
-    const failure = beat.state === 'failed' && attempt.failure
-      ? el('span', { class: 'beat-error' },
-        capitalize(attempt.failure.reason) + (attempt.failure.requestId ? ` · ${attempt.failure.requestId}` : ''))
-      : null;
+    if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Not recorded');
     return el('li', { class: 'beat', 'data-state': beat.state },
       el('span', { class: 'beat-icon', 'aria-hidden': 'true' },
-        beat.state === 'done' ? '✓' : beat.state === 'failed' ? '✕' : String(index + 1)),
+        beat.state === 'done' ? '✓' : beat.state === 'failed' ? '✕' : ''),
       el('div', { class: 'beat-body' },
         el('span', { class: 'beat-says' }, beat.says),
         notes.length ? el('span', { class: 'beat-note' }, notes.flatMap((n, i) => (i ? [' · ', n] : [n]))) : null,
         beat.server && beat.state === 'done' ? el('span', null, el('span', { class: 'tag tag-server' }, 'Server record')) : null,
-        failure),
+        beat.error ? el('span', { class: 'beat-error' },
+          capitalize(beat.error) + (beat.requestId ? ` · ${beat.requestId}` : '')) : null),
       el('time', beat.at ? { dateTime: beat.at } : null, beat.at ? timeFormat.format(new Date(beat.at)) : ''));
   }
 
   function storyBlock(attempt) {
-    // Fields changed during the attempt show under the step they came before.
-    const changes = attempt.beats.map(() => []);
-    for (const entry of state.trail.entries) {
-      if (entry.kind !== 'change' || !inAttempt(entry, attempt)) continue;
-      const next = attempt.beats.findIndex((beat) => beat.at && beat.at >= entry.at);
-      changes[next >= 0 ? next : Math.max(attempt.reached - 1, 0)].push(entry);
-    }
-    const beats = attempt.beats.map((beat, i) => beatRow(attempt, beat, i, changes[i]));
+    const beats = attempt.beats.map((beat) => beatRow(attempt, beat));
     if (attempt.missing > 0) {
-      beats.splice(attempt.reached, 0, el('li', { class: 'beat', 'data-state': 'gap' },
+      beats.splice(-1, 0, el('li', { class: 'beat', 'data-state': 'gap' },
         el('span', { class: 'beat-icon', 'aria-hidden': 'true' }, '!'),
         el('div', { class: 'beat-body' },
           el('span', { class: 'beat-says' }, `${attempt.missing} ${attempt.missing === 1 ? 'step' : 'steps'} missing`),

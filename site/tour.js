@@ -55,7 +55,7 @@
       run: () => aim($('verdict'))
     },
     {
-      says: 'They answered the exit survey, thought that was the end, and never clicked the final Confirm. So the plan renewed.',
+      says: 'They sent the exit survey, thought that was the end, and the final Confirm was never recorded. So the plan renewed.',
       run: async () => {
         const stopped = document.querySelector('.journey[data-outcome="abandoned"]');
         await aim(stopped);
