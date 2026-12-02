@@ -48,7 +48,7 @@ class SupportApiTest extends IntegrationTest {
 
     @Test
     void signingInStartsNoSession() throws Exception {
-        assertNull(mvc.perform(get("/api/support/recent")).andReturn().getRequest().getSession(false));
+        assertNull(mvc.perform(get("/api/support/recent").with(httpBasic(REP, REP_PASSWORD))).andReturn().getRequest().getSession(false));
     }
 
     private static RequestPostProcessor from(String address) {

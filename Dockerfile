@@ -1,19 +1,19 @@
 # syntax=docker/dockerfile:1
 
-FROM eclipse-temurin:21-jdk-alpine AS build
+# The Gradle image saves downloading the wrapper. Keep its version in step with gradle-wrapper.properties.
+FROM gradle:8.14-jdk21-alpine AS build
 WORKDIR /src
 # Build files first, so dependency downloads are cached until they change.
-COPY gradlew settings.gradle.kts build.gradle.kts ./
-COPY gradle gradle
+COPY settings.gradle.kts build.gradle.kts ./
 COPY sdk-java/build.gradle.kts sdk-java/
 COPY server/build.gradle.kts server/
-RUN --mount=type=cache,target=/root/.gradle \
-    chmod +x gradlew && ./gradlew --no-daemon --quiet :server:dependencies > /dev/null
+RUN --mount=type=cache,target=/home/gradle/.gradle \
+    gradle --no-daemon --quiet :server:dependencies > /dev/null
 COPY sdk-java sdk-java
 COPY server server
 COPY script/src script/src
-RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew --no-daemon :server:bootJar -x test \
+RUN --mount=type=cache,target=/home/gradle/.gradle \
+    gradle --no-daemon :server:bootJar -x test \
     && java -Djarmode=tools -jar server/build/libs/cues.jar extract --layers --destination /extracted
 
 FROM eclipse-temurin:21-jre-alpine

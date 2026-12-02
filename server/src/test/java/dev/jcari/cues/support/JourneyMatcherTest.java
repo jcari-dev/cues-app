@@ -186,7 +186,31 @@ class JourneyMatcherTest {
         assertEquals("completed", attempts.getFirst().outcome());
         Summary summary = Summary.of("4812", List.of(), List.of(), new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), attempts);
         assertEquals("ok", summary.tone());
-        assertTrue(summary.detail().endsWith("Before that, the browser reported that the request never reached the server."), summary.detail());
+        assertTrue(summary.detail().endsWith("The browser also reported that the request never reached the server."), summary.detail());
+    }
+
+    @Test
+    void aSaveBySomeoneElseNeverHidesAFailedAttempt() {
+        click("cancel-subscription", 0);
+        event("cancellation-saved", "req_agent", 3);
+        click("cancel-confirm", 5);
+        response("cancel-confirm", 409, "req_1", 6);
+        event("cancellation-saved", "req_agent2", 30);
+
+        assertEquals("failed", match(60).getFirst().outcome());
+    }
+
+    @Test
+    void aSaveThatTheCustomerSawFailKeepsBothFacts() {
+        click("cancel-subscription", 0);
+        click("cancel-confirm", 5);
+        event("cancellation-saved", "req_1", 6);
+        response("cancel-confirm", 500, "req_1", 6);
+
+        JourneyAttempt attempt = match(60).getFirst();
+
+        assertEquals("completed", attempt.outcome());
+        assertEquals(500, attempt.failure().status());
     }
 
     @Test

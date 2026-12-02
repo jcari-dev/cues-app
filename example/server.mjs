@@ -78,8 +78,8 @@ async function cancel(request, requestId) {
     } catch {
       return 400;
     }
-    await recordEvent('cancellation-saved', requestId, { plan: 'monthly' });
   }
+  await recordEvent('cancellation-saved', requestId, { plan: 'monthly' });
   return 200;
 }
 

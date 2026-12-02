@@ -483,7 +483,7 @@
       "Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
       + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
       + 'Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. '
-      + "Browser times come from the customer's device, or from the server when the device's clock was more than 5 minutes off. "
+      + "Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. "
       + 'Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.');
     return lines.join('\n') + '\n';
   }

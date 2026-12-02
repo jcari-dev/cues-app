@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -60,7 +61,7 @@ public class LedgerService {
     }
 
     /** Recomputes every stored hash for {@code account} and reports the first step that does not match. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ChainCheck verify(String account) {
         Optional<LedgerRepository.Head> found = repository.head(account);
         if (found.isEmpty()) {

@@ -46,7 +46,9 @@ final class DisputeRecord {
         lines.add("");
         lines.add("TIMELINE (" + zone.getId() + ")");
         for (Trail.Entry entry : trail.entries()) {
-            if (!TrailService.VIEWED.equals(entry.label()) && !TrailService.DOWNLOADED.equals(entry.label())) {
+            boolean look = "access".equals(entry.kind())
+                    && (TrailService.VIEWED.equals(entry.label()) || TrailService.DOWNLOADED.equals(entry.label()));
+            if (!look) {
                 lines.add(TIME.withZone(zone).format(entry.at()) + " | " + who(entry) + " | " + what(entry));
             }
         }
@@ -55,7 +57,7 @@ final class DisputeRecord {
         lines.add("Browser steps are reported by the customer's browser and cover only buttons the company tagged. "
                 + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
                 + "Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. "
-                + "Browser times come from the customer's device, or from the server when the device's clock was more than 5 minutes off. "
+                + "Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. "
                 + "Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.");
         return String.join("\n", lines) + "\n";
     }
@@ -71,7 +73,7 @@ final class DisputeRecord {
         JourneyAttempt latest = trail.journeys().getLast();
         return switch (latest.outcome()) {
             case "completed" -> "Every step of \"" + latest.name() + "\" completed, and the company's server recorded the result."
-                    + (latest.failure() != null ? latest.failure().earlier() : "");
+                    + (latest.failure() != null ? latest.failure().alsoReported() : "");
             case "not-saved" -> "The server accepted \"" + latest.beats().get(latest.reached() - 1).says() + "\", but \""
                     + latest.beats().get(latest.reached()).says() + "\" was never recorded by the company's server.";
             case "failed" -> "The customer's browser reported a failure: " + latest.failure().reason()

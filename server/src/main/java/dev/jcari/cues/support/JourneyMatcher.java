@@ -19,7 +19,8 @@ import java.util.Set;
  *   accepted the last request but the server step that should follow was never recorded, otherwise as
  *   "abandoned";</li>
  *   <li>a server event belongs to the request whose id it carries, whichever arrives first, since the
- *   browser sends its steps seconds later. Without a matching id, the attempt it falls in by time gets it.</li>
+ *   browser sends its steps seconds later. When the answer was lost, an event recorded around the last
+ *   click completes the attempt.</li>
  * </ul>
  */
 final class JourneyMatcher {
@@ -27,6 +28,9 @@ final class JourneyMatcher {
     static final Duration ABANDON_AFTER = Duration.ofMinutes(30);
     /** A response this soon after an attempt closed still belongs to it. */
     static final Duration LATE_RESPONSE = Duration.ofMinutes(1);
+
+    /** How far a lost answer's server event may be from the last click, for slow requests and clock differences. */
+    static final Duration LOST_ANSWER = Duration.ofMinutes(1);
 
     private JourneyMatcher() {
     }
@@ -82,9 +86,11 @@ final class JourneyMatcher {
                             : null;
                     if (owner != null) {
                         owner.add(entry);
-                        if (isFailure(entry) && !"completed".equals(owner.outcome)) {
+                        if (isFailure(entry)) {
                             owner.failure = entry;
-                            owner.close("failed", open);
+                            if (!"completed".equals(owner.outcome)) {
+                                owner.close("failed", open);
+                            }
                         }
                     }
                     continue;
@@ -134,15 +140,24 @@ final class JourneyMatcher {
         return ordered;
     }
 
-    /** Gives an attempt that waits for a server event the first one, by time, that no attempt has. */
+    /**
+     * Gives an attempt whose answer was lost the server event recorded around its last click. An
+     * attempt that got any answer is left alone, so a later save by someone else never hides a failure.
+     */
     private static void claimServerSteps(List<Attempt> attempts, List<Trail.Entry> entries, Map<String, Attempt> open) {
         Set<Long> claimed = new HashSet<>();
+        Set<String> answeredIds = new HashSet<>();
+        entries.stream().filter(entry -> "response".equals(entry.kind()) && entry.requestId() != null)
+                .forEach(entry -> answeredIds.add(entry.requestId()));
         attempts.forEach(attempt -> attempt.entries.forEach(entry -> claimed.add(entry.seq())));
         for (int i = 0; i < attempts.size(); i++) {
             Attempt attempt = attempts.get(i);
             List<Journey.Step> steps = attempt.journey.steps();
-            Instant from = attempt.entries.getFirst().at();
-            Instant until = attempt.lastAt().plus(ABANDON_AFTER);
+            if (attempt.reached == steps.size() || attempt.answered()) {
+                continue;
+            }
+            Instant from = attempt.lastAt(steps.get(attempt.reached - 1)).minus(LOST_ANSWER);
+            Instant until = attempt.lastAt().plus(LOST_ANSWER);
             for (Attempt later : attempts.subList(i + 1, attempts.size())) {
                 Instant started = later.entries.getFirst().at();
                 if (later.journey == attempt.journey && started.isBefore(until)) {
@@ -152,6 +167,7 @@ final class JourneyMatcher {
             for (Trail.Entry entry : entries) {
                 if (attempt.reached < steps.size() && steps.get(attempt.reached).server() != null
                         && steps.get(attempt.reached).matches(entry) && !claimed.contains(entry.seq())
+                        && !answeredIds.contains(entry.requestId())
                         && !entry.at().isBefore(from) && entry.at().isBefore(until)) {
                     claimed.add(entry.seq());
                     attempt.add(entry);
@@ -214,6 +230,17 @@ final class JourneyMatcher {
 
         Instant lastAt() {
             return entries.getLast().at();
+        }
+
+        Instant lastAt(Journey.Step step) {
+            return entries.stream().filter(step::matches).reduce((first, second) -> second).map(Trail.Entry::at).orElse(lastAt());
+        }
+
+        /** Whether the server's answer to the last step it reached is known. */
+        boolean answered() {
+            String tag = journey.steps().get(reached - 1).tag();
+            return entries.stream().anyMatch(entry -> "response".equals(entry.kind()) && entry.name().equals(tag)
+                    && entry.status() != null && entry.status() != 0);
         }
 
         /** How an attempt that went quiet ended: the server accepted the last request but never recorded the result, or not. */
