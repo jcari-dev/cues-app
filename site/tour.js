@@ -67,6 +67,7 @@
 
   async function show(i) {
     clearTimeout(timer);
+    const since = Date.now();
     shown = i;
     text.textContent = steps[i].says;
     count.textContent = `${i + 1} of ${steps.length}`;
@@ -83,7 +84,7 @@
     }
     // Plays on by itself from the newest step, with time to read; after Back it waits for Next.
     if (shown === i && i === reached && i < steps.length - 1) {
-      timer = setTimeout(() => show(i + 1), Math.max(3000, steps[i].says.length * 45));
+      timer = setTimeout(() => show(i + 1), Math.max(800, Math.max(3000, steps[i].says.length * 40) - (Date.now() - since)));
     }
   }
 
