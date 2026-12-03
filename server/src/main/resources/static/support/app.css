@@ -78,10 +78,7 @@ a { color: inherit; text-decoration: none; }
 /* App bar */
 .appbar { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
 .appbar-inner { max-width: 1240px; margin: 0 auto; height: 52px; padding: 0 24px; display: flex; align-items: center; gap: 14px; }
-.brand { display: flex; align-items: center; gap: 9px; }
-.mark { width: 22px; height: 22px; border-radius: 6px; background: var(--brand); position: relative; }
-.mark::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--surface); }
-.brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+.brand { font-weight: 700; font-size: 14px; letter-spacing: 0.16em; }
 .divider { width: 1px; height: 20px; background: var(--border-strong); }
 .product { color: var(--text-muted); font: inherit; font-weight: 500; }
 

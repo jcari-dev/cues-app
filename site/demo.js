@@ -11,7 +11,8 @@
   let run = 0;
   let playing = false;
 
-  function show(page) {
+  function show(page, note = 'The real support page, trimmed to the story, with answers from a real server.') {
+    $('note').textContent = note;
     $('support').contentWindow.location.replace(`console.html${page}`);
   }
 
@@ -82,7 +83,7 @@
 
   $('tamper').addEventListener('click', () => {
     $('tamper').hidden = true;
-    show(`?account=${opened}&edited=1`);
+    show(`?account=${opened}&edited=1`, 'The database now says “Keep my plan”. Cues caught the edit and flagged it.');
     $('support').focus({ preventScroll: true });
   });
 

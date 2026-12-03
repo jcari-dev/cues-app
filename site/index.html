@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="hero">
-    <p class="brand"><span class="mark" aria-hidden="true"></span>cues</p>
+    <p class="brand">CUES</p>
     <h1>See what your customer actually clicked.</h1>
     <p class="lede">For small subscription apps. A customer says “I cancelled! Why was I charged?” Support sees what was clicked and how your server answered, in one sentence.</p>
   </header>
@@ -79,18 +79,20 @@
       </div>
 
       <div class="side">
-        <p class="side-label"><span class="num">2</span> What support sees</p>
+        <div class="side-label"><span class="num">2</span> What support sees
+          <span class="tools">
+            <button id="tamper" class="tamper" type="button" hidden>What if someone edits it?</button>
+            <a class="next" href="console.html">Open the support page</a>
+          </span>
+        </div>
         <iframe id="support" class="support" title="The Cues support page" src="about:blank"></iframe>
-        <p class="note">The real support page, trimmed to the story, with answers from a real server.
-          <button id="tamper" class="tamper" type="button" hidden>Edit this trail in the database</button></p>
+        <div class="note">
+          <p id="note" role="status"></p>
+          <a class="link" href="../server/src/main/resources/static/support/setup.html">See the setup</a>
+          <button id="reset" class="link" type="button">Replay</button>
+        </div>
       </div>
     </section>
-
-    <div class="replay">
-      <a class="next" href="console.html">Open the support page</a>
-      <a class="link" href="../server/src/main/resources/static/support/setup.html">See the setup</a>
-      <button id="reset" class="link" type="button">Replay</button>
-    </div>
 
     <section class="fit" aria-labelledby="fit-title">
       <h2 id="fit-title">Where Cues fits</h2>
