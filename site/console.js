@@ -1,6 +1,6 @@
 'use strict';
 
-// Shows the real support page with answers recorded from a real server (record.mjs).
+// Shows the real support page (inside the demo, only its story) with answers recorded from a real server (record.mjs).
 (async function () {
   const home = '../server/src/main/resources/static/support/';
   const { recorded } = window;
@@ -44,7 +44,7 @@
   page.querySelector('#setup').href = `${home}setup.html`;
   page.querySelector('#setup').target = '_top';
   if (window.top !== window) { // The demo opens the accounts.
-    for (const noise of ['#lookup', '.filters']) page.querySelector(noise).style.display = 'none';
+    document.documentElement.classList.add('framed');
     page.querySelector('#empty p').textContent = 'The customer’s trail opens here.';
     page.querySelector('#setup').parentElement.remove();
   }
@@ -58,5 +58,13 @@
     script.src = src;
     script.async = false;
     document.body.append(script);
+  }
+  if (window.top !== window) { // The whole story shows at once, with nothing to scroll.
+    const fit = () => {
+      document.body.style.zoom = 1;
+      document.body.style.zoom = Math.max(0.7, Math.min(1, (window.innerHeight - 2) / document.querySelector('main').scrollHeight));
+    };
+    new MutationObserver(fit).observe(document.querySelector('main'), { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', fit);
   }
 })();

@@ -12,3 +12,8 @@
 .tour-start, .tour-nav button:last-child { background: #0f766e; cursor: pointer; }
 .tour-nav button:disabled { opacity: 0.4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .tour-cursor { transition: none; } }
+
+/* Inside the demo, only the story. */
+.framed .appbar, .framed #facts, .framed .layout .panel-head, .framed .filters, .framed .side, .framed #hold, .framed .browse { display: none; }
+.framed { scrollbar-width: none; }
+.framed .shell { padding: 16px; }
