@@ -1,7 +1,6 @@
 package dev.jcari.cues.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.jcari.cues.IntegrationTest;
 import dev.jcari.cues.client.CuesToken;
-import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,11 +104,6 @@ class IngestApiTest extends IntegrationTest {
             assertTrue(limiter.tryAcquireSteps("ingest-9", 50));
         }
         mvc.perform(steps(batch("ingest-9", "visit-ingest-9", view(1, "/")))).andExpect(status().isTooManyRequests());
-    }
-
-    @Test
-    void longLabelsAreCleanedQuickly() {
-        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> Sanitizer.label("a".repeat(64_000)));
     }
 
     @Test

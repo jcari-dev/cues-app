@@ -3,8 +3,10 @@ package dev.jcari.cues.ingest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -61,6 +63,11 @@ class SanitizerTest {
         assertEquals("a b c", Sanitizer.label("a\u001fb\u2028c"));
         assertEquals(Sanitizer.MAX_LABEL, Sanitizer.label("x".repeat(300)).length());
         assertNull(Sanitizer.label("   "));
+    }
+
+    @Test
+    void longLabelsAreCleanedQuickly() {
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> Sanitizer.label("a".repeat(64_000)));
     }
 
     @Test

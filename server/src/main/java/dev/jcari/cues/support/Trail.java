@@ -24,12 +24,10 @@ public record Trail(
     /**
      * One row of the timeline: a stored step, or a gap where steps are missing.
      *
-     * @param type {@code step} or {@code gap}
-     * @param kind {@code view}, {@code click}, {@code response}, {@code event}, {@code access} or {@code gap}
+     * @param kind {@code view}, {@code click}, {@code change}, {@code response}, {@code event}, {@code access} or {@code gap}
      * @param problem whether the row shows a failure or missing steps
      */
     public record Entry(
-            String type,
             Long seq,
             String kind,
             String source,

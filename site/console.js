@@ -4,23 +4,25 @@
 (async function () {
   const home = '../server/src/main/resources/static/support/';
   const { recorded } = window;
-  const edited = new URLSearchParams(location.search).has('edited') ? 'edited/' : '';
+  const params = new URLSearchParams(location.search);
+  const find = (path) => (params.has('edited') && path.startsWith(`accounts/${params.get('account')}/`) ? `edited/${path}` : path);
+  document.getElementById('recorded').textContent = recorded.day;
   if (window.top !== window) document.querySelector('.preview').remove();
   const html = await (await fetch(`${home}index.html`)).text();
 
-  // The recorded sentences carry times in the zone they were recorded in, so the page uses it too.
+  // The recorded sentences carry times in UTC, so the page uses it too.
   const { DateTimeFormat } = Intl;
-  Intl.DateTimeFormat = function (locale, options) { return new DateTimeFormat(locale, { timeZone: recorded.zone, ...options }); };
+  Intl.DateTimeFormat = function (locale, options) { return new DateTimeFormat(locale, { timeZone: 'UTC', ...options }); };
 
   window.fetch = async (url, { method = 'GET' } = {}) => {
-    const path = edited + decodeURIComponent(String(url).split('?')[0].replace('/api/support/', ''));
+    const path = find(decodeURIComponent(String(url).split('?')[0].replace('/api/support/', '')));
     if (method !== 'GET') {
       // The server stores holds and records them in the trail; here they live until the page closes.
       const trail = recorded[path.replace('hold', 'trail')];
       const at = new Date().toISOString();
       trail.hold = method === 'PUT' ? { by: 'admin', at } : null;
       trail.chain.checked += trail.chain.intact ? 1 : 0;
-      trail.entries.push({ type: 'step', kind: 'access', source: 'system', name: 'admin', label: trail.hold ? 'Put this trail on hold' : 'Released the hold', at });
+      trail.entries.push({ kind: 'access', source: 'system', name: 'admin', label: trail.hold ? 'Put this trail on hold' : 'Released the hold', at });
       return new Response(null, { status: 204 });
     }
     if (/[?&](from|to)=/.test(url)) return Response.json({ error: 'This demo holds one recorded period. Clear the dates.' }, { status: 400 });
@@ -32,7 +34,7 @@
     if (event.target.id !== 'record') return;
     event.preventDefault();
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([recorded[edited + event.target.pathname.replace('/api/support/', '')]], { type: 'text/plain' }));
+    link.href = URL.createObjectURL(new Blob([recorded[find(event.target.pathname.replace('/api/support/', ''))]], { type: 'text/plain' }));
     link.download = 'record.txt';
     link.click();
   });

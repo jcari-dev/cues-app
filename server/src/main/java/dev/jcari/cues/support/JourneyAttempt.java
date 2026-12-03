@@ -7,7 +7,7 @@ import java.util.List;
  * One try at a journey, as the support view shows it. A journey is everything under one
  * {@code data-cues} name, plus the server events with the same name that say it was saved.
  *
- * @param journey the {@code data-cues} name
+ * @param name the {@code data-cues} name as a title
  * @param outcome {@code completed}, {@code failed}, {@code not-saved}, {@code abandoned} or {@code in-progress}
  * @param title the outcome as a sentence
  * @param tone {@code ok}, {@code fail} or {@code unclear}
@@ -16,7 +16,6 @@ import java.util.List;
  * @param beats what was recorded, in order
  */
 public record JourneyAttempt(
-        String journey,
         String name,
         String outcome,
         String title,

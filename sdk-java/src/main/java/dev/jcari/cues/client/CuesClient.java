@@ -4,8 +4,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * such as a renewal that was skipped.
  *
  * <pre>{@code
- * CuesClient cues = new CuesClient(URI.create("https://cues.myapp.com"), serverKey, signingSecret);
+ * CuesClient cues = new CuesClient(URI.create("https://cues.example.com"), serverKey, signingSecret);
  * String token = cues.tokenFor(account, Duration.ofHours(1));
  * cues.record(account, "renewal-skipped", Map.of("reason", "subscription cancelled"));
  * }</pre>
@@ -35,25 +35,17 @@ public final class CuesClient {
     private final String serverKey;
     private final CuesToken tokens;
     private final HttpClient http;
-    private final Clock clock;
 
     public CuesClient(URI baseUri, String serverKey, String signingSecret) {
-        this(baseUri, serverKey, signingSecret,
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                Clock.systemUTC());
-    }
-
-    public CuesClient(URI baseUri, String serverKey, String signingSecret, HttpClient http, Clock clock) {
         this.eventsUri = Objects.requireNonNull(baseUri, "baseUri").resolve("/v1/server-events");
         this.serverKey = Objects.requireNonNull(serverKey, "serverKey");
         this.tokens = new CuesToken(signingSecret);
-        this.http = Objects.requireNonNull(http, "http");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
     /** Signs a token to put on the page for the logged-in {@code account}. */
     public String tokenFor(String account, Duration ttl) {
-        return tokens.sign(account, clock.instant().plus(ttl));
+        return tokens.sign(account, Instant.now().plus(ttl));
     }
 
     /** Records a server-side event that is not tied to a request. */
@@ -64,17 +56,20 @@ public final class CuesClient {
     /**
      * Records a server-side event tied to one of your request ids, so the support view can match it
      * to the browser click that caused it. Sent again up to 3 times when the Cues server fails or
-     * does not answer. The returned future fails if it was never recorded.
+     * does not answer. Never throws: the returned future fails if it was not recorded.
      */
     public CompletableFuture<Void> record(String account, String name, String requestId, Map<String, String> data) {
-        String body = eventBody(UUID.randomUUID().toString(), account, name, requestId, data);
-        HttpRequest request = HttpRequest.newBuilder(eventsUri)
-                .timeout(REQUEST_TIMEOUT)
-                .header("Authorization", "Bearer " + serverKey)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return send(request, 0);
+        try {
+            String body = eventBody(UUID.randomUUID().toString(), account, name, requestId, data);
+            return send(HttpRequest.newBuilder(eventsUri)
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Authorization", "Bearer " + serverKey)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build(), 0);
+        } catch (RuntimeException invalid) {
+            return CompletableFuture.failedFuture(invalid);
+        }
     }
 
     /** The same id goes out every time, so the server stores the event once. */
@@ -90,7 +85,7 @@ public final class CuesClient {
                                         CompletableFuture.delayedExecutor(RETRY_SECONDS[retries], TimeUnit.SECONDS))
                                 .thenCompose(Function.identity());
                     }
-                    return CompletableFuture.<Void>failedFuture(noAnswer != null ? noAnswer : new CuesException("Cues server answered " + status));
+                    return CompletableFuture.<Void>failedFuture(noAnswer != null ? noAnswer : new IllegalStateException("Cues server answered " + status));
                 })
                 .thenCompose(Function.identity());
     }

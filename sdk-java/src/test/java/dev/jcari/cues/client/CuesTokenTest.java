@@ -21,13 +21,10 @@ class CuesTokenTest {
     void signedTokenVerifiesToTheSameAccount() {
         String token = tokens.sign("4812", NOW.plusSeconds(3600));
 
-        CuesToken.Claims claims = tokens.verify(token, NOW);
-
-        assertEquals("4812", claims.account());
-        assertEquals(NOW.plusSeconds(3600), claims.expiresAt());
+        assertEquals("4812", tokens.verify(token, NOW));
     }
 
-    /** The worked example in docs/protocol.md, which the Node, Python and PHP snippets there reproduce. */
+    /** The worked example in docs/protocol.md. */
     @Test
     void matchesTheDocumentedExample() {
         String token = new CuesToken("test-signing-secret-test-signing-secret").sign("demo-4812", Instant.ofEpochSecond(1800000000L));

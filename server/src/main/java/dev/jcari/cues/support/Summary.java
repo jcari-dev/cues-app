@@ -30,8 +30,8 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
     static Summary of(String account, List<Step> steps, List<Trail.Entry> events, List<Gap> gaps, ChainCheck chain,
             ZoneId zone, List<JourneyAttempt> attempts) {
         List<Step> clicks = steps.stream().filter(step -> step.kind() == Kind.CLICK).toList();
-        long errors = steps.stream().filter(Summary::isFailure).count();
-        int missing = Gap.totalMissing(gaps);
+        long errors = steps.stream().filter(step -> step.kind() == Kind.RESPONSE && step.status() >= 500).count();
+        int missing = gaps.stream().mapToInt(Gap::missing).sum();
 
         Verdict verdict = attempts.isEmpty() ? verdict(steps, events, zone) : journeyVerdict(attempts, zone);
         String detail = verdict.detail;
@@ -55,10 +55,6 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         String ticket = "Account " + account + ": " + title + " " + detail
                 + (chain.intact() ? " Evidence chain intact." : " Evidence chain BROKEN.");
         return new Summary(tone, title, detail, facts, ticket);
-    }
-
-    static boolean isFailure(Step step) {
-        return step.kind() == Kind.RESPONSE && step.status() != null && step.status() >= 500;
     }
 
     private static Verdict verdict(List<Step> steps, List<Trail.Entry> events, ZoneId zone) {
@@ -87,7 +83,7 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         JourneyAttempt.Beat last = latest.beats().reversed().stream().filter(beat -> beat.at() != null).findFirst().orElseThrow();
         if (!told.contains(last)) {
             facts.add((told.isEmpty() ? "" : "Last: ") + last.says() + " " + when(last.at(), zone)
-                    + ("abandoned".equals(latest.outcome()) ? ", then nothing more was recorded." : "."));
+                    + ("abandoned".equals(latest.outcome()) ? ", then nothing more under this name." : "."));
         }
         // Other attempts are named too.
         attempts.reversed().stream().skip(1).limit(MAX_FACTS)

@@ -53,7 +53,7 @@
   }
 
   function sourceTag(source) {
-    const [text, className] = SOURCES[source] || [source, 'tag'];
+    const [text, className] = SOURCES[source];
     return el('span', { class: className }, text);
   }
 
@@ -76,7 +76,7 @@
         const tone = status === 0 || status >= 500 ? 'fail' : status >= 400 ? 'hold' : 'ok';
         const text = status === 0 ? 'No answer reached the browser'
           : status >= 500 ? 'Server failed'
-          : status >= 400 ? 'Server turned it down'
+          : status >= 400 ? 'Server refused it'
           : 'Server accepted it';
         return {
           tone,
@@ -103,8 +103,6 @@
           sub: ['Often an ad blocker or a dropped connection. Rely on server records for this part.'],
           badge: badge('Gap', 'warn')
         };
-      default:
-        return { main: [entry.name] };
     }
   }
 
@@ -155,7 +153,7 @@
 
   function inAttempt(entry, attempt) {
     if (entry.seq !== null && entry.seq !== undefined) return attempt.seqs.includes(entry.seq);
-    return entry.type === 'gap' && attempt.missing > 0 && Date.parse(entry.at) >= Date.parse(attempt.startedAt) && Date.parse(entry.at) <= Date.parse(attempt.endedAt);
+    return entry.kind === 'gap' && attempt.missing > 0 && Date.parse(entry.at) >= Date.parse(attempt.startedAt) && Date.parse(entry.at) <= Date.parse(attempt.endedAt);
   }
 
   function segmentsFor(trail) {
@@ -189,6 +187,7 @@
   function beatRow(attempt, beat) {
     const notes = [];
     if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
+    if (beat.state === 'done' && beat.note) notes.push(beat.note);
     if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Not recorded');
     return el('li', { class: 'beat', 'data-state': beat.state },
       el('span', { class: 'beat-icon', 'aria-hidden': 'true' },
@@ -215,7 +214,7 @@
     return el('li', { class: 'story', 'data-outcome': attempt.outcome },
       el('div', { class: 'story-head' },
         el('span', { class: 'story-name' }, attempt.name),
-        el('span', { class: 'outcome', 'data-outcome': attempt.outcome }, OUTCOMES[attempt.outcome] || attempt.outcome),
+        el('span', { class: 'outcome', 'data-outcome': attempt.outcome }, OUTCOMES[attempt.outcome]),
         el('time', { dateTime: attempt.startedAt }, timeFormat.format(new Date(attempt.startedAt)))),
       el('ol', { class: 'beats' }, beats));
   }
@@ -259,12 +258,11 @@
         filtering ? 'No steps match. Clear the search or filters to see the whole trail.' : 'No steps in this range.'));
     }
     els.timeline.replaceChildren(...rows);
-    els.timeline.dataset.view = flat ? 'flat' : 'story';
     const journeys = trail.journeys.length;
     els.count.textContent = filtering
       ? `${matches.length} of ${trail.entries.length} entries match`
       : state.all ? `${trail.entries.length} entries`
-      : `${journeys} ${journeys === 1 ? 'journey' : 'journeys'} · ${trail.entries.length} entries`;
+      : `${journeys} ${journeys === 1 ? 'attempt' : 'attempts'} · ${trail.entries.length} entries`;
     els.all.hidden = filtering;
   }
 
@@ -278,7 +276,7 @@
     els.range.textContent = `${shortDay.format(new Date(trail.from))} – ${shortDay.format(lastDay)}`;
 
     els.verdict.dataset.tone = trail.summary.tone;
-    els['verdict-icon'].textContent = ICONS[trail.summary.tone] || '?';
+    els['verdict-icon'].textContent = ICONS[trail.summary.tone];
     els['verdict-title'].textContent = trail.summary.title;
     els['verdict-detail'].textContent = trail.summary.detail;
     els.facts.replaceChildren(...trail.summary.facts.map((fact) =>
@@ -295,7 +293,7 @@
       ? `On hold by ${trail.hold.by} since ${shortDay.format(new Date(trail.hold.at))}` : '';
     els.chain.dataset.intact = String(intact);
     els.chain.textContent = intact
-      ? 'No step has been changed, removed or reordered since it was recorded.'
+      ? 'Every stored step matches its hash chain.'
       : trail.chain.problem;
     els['chain-checked'].textContent = String(trail.chain.checked);
     els.ticket.textContent = trail.summary.ticket;
@@ -363,23 +361,22 @@
 
   els.search.addEventListener('input', () => {
     state.q = els.search.value;
-    if (state.trail) renderTimeline();
+    renderTimeline();
   });
 
   els.problems.addEventListener('click', () => {
     state.problems = !state.problems;
     els.problems.setAttribute('aria-pressed', String(state.problems));
-    if (state.trail) renderTimeline();
+    renderTimeline();
   });
 
   els.all.addEventListener('click', () => {
     state.all = !state.all;
     els.all.setAttribute('aria-pressed', String(state.all));
-    if (state.trail) renderTimeline();
+    renderTimeline();
   });
 
   els.hold.addEventListener('click', async () => {
-    if (!state.trail) return;
     const held = Boolean(state.trail.hold);
     if (held && !confirm('Release the hold? Steps past the retention period are then deleted for good.')) return;
     els.hold.disabled = true;
@@ -397,7 +394,6 @@
   });
 
   els.copy.addEventListener('click', async () => {
-    if (!state.trail) return;
     try {
       await navigator.clipboard.writeText(state.trail.summary.ticket);
       toast('Summary copied to clipboard');

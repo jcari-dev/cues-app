@@ -1,12 +1,5 @@
+.git/
+.env
+.env.tmp
 **/build/
 **/.gradle/
-**/node_modules/
-.git/
-.github/
-.idea/
-.vscode/
-.env
-docs/
-script/test/
-script/scripts/
-*.md

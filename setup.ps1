@@ -26,10 +26,10 @@ if (Test-Path $env_file) {
     $text = $text -replace '(?m)^CUES_ALLOWED_ORIGINS=(?=\r?$)', "CUES_ALLOWED_ORIGINS=$Site"
     [IO.File]::WriteAllText($env_file, $text, (New-Object Text.UTF8Encoding $false))
     Write-Host "Created .env with fresh secrets for $Site."
-    Write-Host 'If you ever recreate it, run docker compose down -v first. That deletes stored data, but the database keeps its first password.'
+    Write-Host 'If you ever recreate it, run docker compose down -v first. The database keeps its first password, so this deletes its data too.'
 }
 Set-Location $PSScriptRoot
-docker compose up -d --build
+docker compose up -d --build --wait
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Host 'In about 20 seconds, open http://localhost:8080/support/setup.html to connect your site.'
+Write-Host 'Open http://localhost:8080/support/setup.html to connect your site.'
 Write-Host 'Sign in as admin with CUES_ADMIN_PASSWORD from .env.'

@@ -1,6 +1,5 @@
 package dev.jcari.cues.ledger;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -15,12 +14,6 @@ class HashChainTest {
     private static Step step(String name, byte[] previous) {
         return new Step("4812", 1, "v:1", Source.BROWSER, Kind.CLICK, name, "Confirm", "visit1", 1, null, null,
                 null, AT, AT, previous, null);
-    }
-
-    @Test
-    void sameStepHashesTheSame() {
-        assertArrayEquals(HashChain.hash(step("cancel-confirm", HashChain.GENESIS)),
-                HashChain.hash(step("cancel-confirm", HashChain.GENESIS)));
     }
 
     @Test

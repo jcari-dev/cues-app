@@ -104,35 +104,26 @@ public class TrailService {
     private static Map<Long, Instant> times(List<Step> steps) {
         Map<String, Instant> latest = new HashMap<>();
         Map<Long, Instant> times = new HashMap<>();
-        steps.stream().filter(step -> step.visit() != null && step.visitN() != null).sorted(Comparator.comparing(Step::visitN))
+        steps.stream().filter(step -> step.visit() != null).sorted(Comparator.comparing(Step::visitN))
                 .forEach(step -> times.put(step.seq(), latest.merge(step.visit(), step.occurredAt(),
                         (before, own) -> own.isBefore(before) ? before : own)));
         return times;
     }
 
-    /** Puts each gap right after the step it follows, in timeline order. */
+    /** Puts each gap right after the step it follows, or before its visit's first step. */
     private List<Trail.Entry> merge(List<Step> steps, List<Gap> gaps) {
-        Map<String, Gap> gapAfter = new LinkedHashMap<>();
-        List<Gap> leading = new ArrayList<>();
-        for (Gap gap : gaps) {
-            if (gap.after() == 0) {
-                leading.add(gap);
-            } else {
-                gapAfter.put(gap.visit() + "#" + gap.after(), gap);
-            }
-        }
+        Map<String, Gap> gapAfter = new HashMap<>();
+        gaps.forEach(gap -> gapAfter.put(gap.visit() + "#" + gap.after(), gap));
         List<Trail.Entry> entries = new ArrayList<>(steps.size() + gaps.size());
         Map<Long, Instant> times = times(steps);
         for (Step step : steps) {
-            for (Gap gap : List.copyOf(leading)) {
-                if (gap.visit().equals(step.visit())) {
-                    entries.add(gapEntry(gap));
-                    leading.remove(gap);
-                }
+            Gap leading = gapAfter.remove(step.visit() + "#0");
+            if (leading != null) {
+                entries.add(gapEntry(leading));
             }
             entries.add(stepEntry(step, times.getOrDefault(step.seq(), step.occurredAt())));
-            Gap after = step.visit() == null ? null : gapAfter.get(step.visit() + "#" + step.visitN());
-            if (after != null && step.source() == Source.BROWSER) {
+            Gap after = gapAfter.remove(step.visit() + "#" + step.visitN());
+            if (after != null) {
                 entries.add(gapEntry(after));
             }
         }
@@ -140,14 +131,14 @@ public class TrailService {
     }
 
     private static Trail.Entry stepEntry(Step step, Instant at) {
-        boolean problem = step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 400);
-        return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
+        boolean problem = step.kind() == Kind.RESPONSE && (step.status() == 0 || step.status() >= 400);
+        return new Trail.Entry(step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
                 step.label(), step.status(), step.requestId(), detail(step.detail()), at,
                 null, problem);
     }
 
     private static Trail.Entry gapEntry(Gap gap) {
-        return new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(), gap.at(),
+        return new Trail.Entry(null, "gap", "system", "Recording gap", null, null, null, Map.of(), gap.at(),
                 gap.missing(), true);
     }
 

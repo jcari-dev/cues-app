@@ -4,7 +4,7 @@
 
 To add Cues to an app:
 
-1. Cues itself: run `setup.sh SITE` or `setup.ps1 SITE`, where SITE is the app's origin, such as `https://app.example.com`. It creates `.env` and runs Docker Compose on port 8080.
+1. Cues itself: run `./setup.sh SITE`, or on Windows `powershell -ExecutionPolicy Bypass -File setup.ps1 SITE`, where SITE is the app's origin, such as `https://app.example.com`. It creates `.env` and runs Docker Compose on port 8080.
 2. Page: add `<script src="CUES_URL/cues.js" data-token-url="/cues-token" defer></script>` and wrap the existing flow in `<div data-cues="cancel-subscription">`. Change nothing inside it.
 3. Backend, with `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from the Cues `.env` in its environment:
    - `GET /cues-token` on the page's own origin: the signed-in customer's token as plain text with `Cache-Control: no-store`, or 401 when nobody is signed in.
@@ -22,7 +22,8 @@ Rules that are easy to miss:
 
 ## Docs
 
-- [README](README.md): how it works, script options and limits
+- [README](README.md): what it does and its limits
+- [Connecting an app](docs/connecting.md): script options, what is linked to what, and what is recorded
 - [Code for Node, Python, PHP and Java](server/src/main/resources/static/support/setup.html): the token signer and the server event
 - [Protocol](docs/protocol.md): exact formats, with a worked token example
 - [Sample app](example/server.mjs): a whole app connected to Cues

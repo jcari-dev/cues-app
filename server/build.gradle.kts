@@ -4,15 +4,11 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
 }
 
-// Docker Engine 29 refuses the API version used by Testcontainers before 1.21.4.
-extra["testcontainers.version"] = "1.21.4"
-
 dependencies {
     implementation(project(":sdk-java"))
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-security")
-    implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 

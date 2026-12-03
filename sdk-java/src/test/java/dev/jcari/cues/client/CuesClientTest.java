@@ -2,6 +2,7 @@ package dev.jcari.cues.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -33,6 +34,7 @@ class CuesClientTest {
 
             assertThrows(CompletionException.class, () -> cues.record("4812", "cancel-subscription", Map.of()).join());
             assertEquals(3, bodies.size());
+            assertTrue(cues.record("ana@example.com", "cancel-subscription", Map.of()).isCompletedExceptionally());
         } finally {
             server.stop(0);
         }

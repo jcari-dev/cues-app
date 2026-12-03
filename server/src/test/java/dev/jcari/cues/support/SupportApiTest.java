@@ -65,7 +65,7 @@ class SupportApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.summary.tone").value("fail"))
                 .andExpect(jsonPath("$.summary.title").value("Cancel confirm: failed at “Confirm cancellation”."))
                 .andExpect(jsonPath("$.chain.intact").value(true))
-                .andExpect(jsonPath("$.entries[?(@.type == 'gap')].missing").value(1))
+                .andExpect(jsonPath("$.entries[?(@.kind == 'gap')].missing").value(1))
                 .andExpect(jsonPath("$.entries[?(@.kind == 'access')].name").value(REP));
     }
 

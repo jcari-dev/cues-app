@@ -55,7 +55,7 @@ public class IngestService {
     public int acceptBrowserBatch(String origin, BrowserBatch batch) {
         if (properties.allowedOrigins().isEmpty()) {
             throw new ApiException(HttpStatus.FORBIDDEN,
-                    "No sites are allowed yet. Set CUES_ALLOWED_ORIGINS to your site's origin, like https://myapp.com.");
+                    "No sites are allowed yet. Set CUES_ALLOWED_ORIGINS to your site's origin, like https://app.example.com.");
         }
         if (!properties.allowsOrigin(origin)) {
             throw new ApiException(HttpStatus.FORBIDDEN,
@@ -82,12 +82,12 @@ public class IngestService {
         if (steps.size() > MAX_STEPS) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "A batch can hold at most " + MAX_STEPS + " steps.");
         }
-        if (!limiter.tryAcquireSteps(account, steps.size())) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many steps for this account today.");
-        }
         List<NewStep> clean = new ArrayList<>(steps.size());
         for (BrowserStep step : steps) {
             clean.add(browserStep(batch.visit(), step, now));
+        }
+        if (!limiter.tryAcquireSteps(account, steps.size())) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many steps for this account today.");
         }
         return ledger.append(account, clean, now);
     }
@@ -95,9 +95,6 @@ public class IngestService {
     /** @return how many new steps were stored: 1, or 0 if this event id was already recorded */
     public int acceptServerEvent(String authorization, ServerEvent event) {
         requireServerKey(authorization);
-        if (event == null) {
-            throw ApiException.badRequest("The request body is empty.");
-        }
         if (event.id() == null || !STEP_ID.matcher(event.id()).matches()) {
             throw ApiException.badRequest("id must be 6-40 letters, digits, '_' or '-'. A UUID works.");
         }
@@ -144,7 +141,7 @@ public class IngestService {
 
     private String verifyToken(String token, Instant now) {
         try {
-            return tokens.verify(token, now).account();
+            return tokens.verify(token, now);
         } catch (InvalidTokenException e) {
             String message = switch (e.reason()) {
                 case EXPIRED -> "The token expired. Have your backend put a fresh one on the page.";

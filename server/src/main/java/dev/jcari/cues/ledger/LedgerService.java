@@ -2,7 +2,6 @@ package dev.jcari.cues.ledger;
 
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,7 +33,7 @@ public class LedgerService {
     @Transactional
     public int append(String account, List<NewStep> steps, Instant receivedAt) {
         LedgerRepository.Head head = repository.lockHead(account);
-        Set<String> seen = new HashSet<>(repository.knownUids(account, steps.stream().map(NewStep::uid).toList()));
+        Set<String> seen = repository.knownUids(account, steps.stream().map(NewStep::uid).toList());
         Instant received = HashChain.truncate(receivedAt);
         long seq = head.seq();
         byte[] previous = head.hash();
@@ -63,7 +62,7 @@ public class LedgerService {
     public ChainCheck verify(String account) {
         Optional<LedgerRepository.Head> found = repository.head(account);
         if (found.isEmpty()) {
-            return repository.hasSteps(account) ? ChainCheck.broken(0, 1, "The record of where this trail ends was removed.")
+            return repository.hasSteps(account) ? ChainCheck.broken(0, "The record of where this trail ends was removed.")
                     : ChainCheck.intact(0);
         }
         LedgerRepository.Head head = found.get();
@@ -73,13 +72,13 @@ public class LedgerService {
         try (Stream<Step> steps = repository.allSteps(account)) {
             for (Step step : (Iterable<Step>) steps::iterator) {
                 if (step.seq() != expectedSeq) {
-                    return ChainCheck.broken(checked, expectedSeq, "Step " + expectedSeq + " is missing.");
+                    return ChainCheck.broken(checked, "Step " + expectedSeq + " is missing.");
                 }
                 if (!Arrays.equals(step.prevHash(), previous)) {
-                    return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " no longer links to the step before it.");
+                    return ChainCheck.broken(checked, "Step " + step.seq() + " no longer links to the step before it.");
                 }
                 if (!Arrays.equals(HashChain.hash(step), step.hash())) {
-                    return ChainCheck.broken(checked, step.seq(), "Step " + step.seq() + " was changed after it was recorded.");
+                    return ChainCheck.broken(checked, "Step " + step.seq() + " was changed after it was recorded.");
                 }
                 previous = step.hash();
                 expectedSeq++;
@@ -87,7 +86,7 @@ public class LedgerService {
             }
         }
         if (expectedSeq - 1 != head.seq() || !Arrays.equals(previous, head.hash())) {
-            return ChainCheck.broken(checked, expectedSeq, "Steps after " + (expectedSeq - 1) + " were removed.");
+            return ChainCheck.broken(checked, "Steps after " + (expectedSeq - 1) + " were removed.");
         }
         return ChainCheck.intact(checked);
     }
@@ -132,22 +131,18 @@ public class LedgerService {
         append(account, List.of(record), at);
     }
 
-    @Transactional(readOnly = true)
     public Optional<Hold> holdOn(String account) {
         return repository.head(account).map(LedgerRepository.Head::hold);
     }
 
-    @Transactional(readOnly = true)
     public List<Step> steps(String account, Instant from, Instant to) {
         return repository.steps(account, from, to);
     }
 
-    @Transactional(readOnly = true)
     public Optional<Instant> lastAccess(String account, String rep, String label) {
         return repository.lastAccess(account, rep, label);
     }
 
-    @Transactional(readOnly = true)
     public boolean hasAccount(String account) {
         return repository.head(account).isPresent();
     }

@@ -2,7 +2,12 @@
 
 (function () {
   const $ = (id) => document.getElementById(id);
-  if (location.pathname.startsWith('/support/')) $('server').value = location.origin;
+  if (location.pathname.startsWith('/support/')) {
+    $('server').value = location.origin;
+  } else { // Shown by the demo site, with no server behind it.
+    $('check').closest('section').hidden = true;
+    document.querySelector('.brand').removeAttribute('href');
+  }
   const blocks = [...document.querySelectorAll('pre')].map((pre) => [pre, pre.textContent]);
 
   function flow() {

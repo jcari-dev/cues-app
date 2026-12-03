@@ -1,8 +1,8 @@
 package dev.jcari.cues.ingest;
 
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
 /** Limits batches per account per minute and steps per account per day. Counts live in memory only. */
@@ -32,7 +32,7 @@ class RateLimiter {
 
         private final long millis;
         private final int limit;
-        private final Map<String, Integer> counts = new ConcurrentHashMap<>();
+        private final Map<String, Integer> counts = new HashMap<>();
         private long current;
 
         Window(long millis, int limit) {
@@ -40,20 +40,18 @@ class RateLimiter {
             this.limit = limit;
         }
 
-        boolean tryAcquire(String key, int count, long now) {
-            synchronized (this) {
-                if (now / millis != current) {
-                    counts.clear();
-                    current = now / millis;
-                }
+        /** Only what is let through counts, so refused retries never use up the limit. */
+        synchronized boolean tryAcquire(String key, int count, long now) {
+            if (now / millis != current) {
+                counts.clear();
+                current = now / millis;
             }
-            // Only what is let through counts, so refused retries never use up the limit.
-            boolean[] allowed = new boolean[1];
-            counts.compute(key, (k, used) -> {
-                allowed[0] = (used == null ? 0 : used) + count <= limit;
-                return allowed[0] ? (used == null ? 0 : used) + count : used;
-            });
-            return allowed[0];
+            int used = counts.getOrDefault(key, 0) + count;
+            if (used > limit) {
+                return false;
+            }
+            counts.put(key, used);
+            return true;
         }
     }
 }

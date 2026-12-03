@@ -1,7 +1,5 @@
 package dev.jcari.cues.support;
 
-import dev.jcari.cues.ledger.Kind;
-import dev.jcari.cues.ledger.Source;
 import dev.jcari.cues.ledger.Step;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -24,8 +22,7 @@ public record Gap(String visit, int after, int missing, Instant at) {
     static List<Gap> find(List<Step> steps, Instant from) {
         Map<String, TreeMap<Integer, Step>> byVisit = new LinkedHashMap<>();
         for (Step step : steps) {
-            if (step.source() == Source.BROWSER && step.visit() != null && step.visitN() != null
-                    && step.kind() != Kind.ACCESS) {
+            if (step.visit() != null) {
                 byVisit.computeIfAbsent(step.visit(), v -> new TreeMap<>()).putIfAbsent(step.visitN(), step);
             }
         }
@@ -45,9 +42,5 @@ public record Gap(String visit, int after, int missing, Instant at) {
             }
         });
         return gaps;
-    }
-
-    static int totalMissing(List<Gap> gaps) {
-        return gaps.stream().mapToInt(Gap::missing).sum();
     }
 }

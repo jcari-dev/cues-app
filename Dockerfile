@@ -3,17 +3,12 @@
 # The Gradle image saves downloading the wrapper. Keep its version in step with gradle-wrapper.properties.
 FROM gradle:8.14-jdk21-alpine AS build
 WORKDIR /src
-# Build files first, so dependency downloads are cached until they change.
 COPY settings.gradle.kts build.gradle.kts ./
-COPY sdk-java/build.gradle.kts sdk-java/
-COPY server/build.gradle.kts server/
-RUN --mount=type=cache,target=/home/gradle/.gradle \
-    gradle --no-daemon --quiet :server:dependencies > /dev/null
 COPY sdk-java sdk-java
 COPY server server
 COPY script/src script/src
 RUN --mount=type=cache,target=/home/gradle/.gradle \
-    gradle --no-daemon :server:bootJar -x test \
+    gradle --no-daemon :server:bootJar \
     && java -Djarmode=tools -jar server/build/libs/cues.jar extract --layers --destination /extracted
 
 FROM eclipse-temurin:21-jre-alpine

@@ -135,10 +135,10 @@ final class JourneyMatcher {
         private final List<Trail.Entry> entries = new ArrayList<>();
         private final List<Row> rows = new ArrayList<>();
         private Instant lastAt;
+
         Attempt(String tag) {
             this.tag = tag;
         }
-
 
         void add(Trail.Entry entry) {
             entries.add(entry);
@@ -202,7 +202,7 @@ final class JourneyMatcher {
             }
             int missing = gaps.stream().filter(gap -> !gap.at().isBefore(entries.getFirst().at()) && !gap.at().isAfter(lastAt))
                     .mapToInt(Trail.Entry::missing).sum();
-            return new JourneyAttempt(tag, Summary.title(tag), outcome, Summary.title(tag) + ": " + says + ".", tone,
+            return new JourneyAttempt(Summary.title(tag), outcome, Summary.title(tag) + ": " + says + ".", tone,
                     entries.getFirst().at(), lastAt, missing, entries.stream().map(Trail.Entry::seq).toList(), beats);
         }
 

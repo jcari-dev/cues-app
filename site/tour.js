@@ -1,7 +1,7 @@
 'use strict';
 
 // An opt-in tour of the console: an email asks why a cancelled plan was charged, the rep looks
-// up the account, opens the journey that never finished and replies. It starts only from its
+// up the account, opens the attempt that never finished and replies. It starts only from its
 // button, then plays on by itself with time to read each step. Next skips ahead; Back shows an
 // earlier step and waits for Next. A click anywhere else ends it.
 // Links with an account in the address (console.html?account=demo-4812) skip the tour.
@@ -26,7 +26,7 @@
   document.body.append(start);
 
   async function aim(node) {
-    node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    node.scrollIntoView({ block: 'center' });
     await sleep(500);
     const r = node.getBoundingClientRect();
     cursor.style.transform = `translate(${Math.round(r.left + Math.min(r.width * 0.5, 60))}px, ${Math.round(r.top + r.height * 0.5)}px)`;
@@ -36,6 +36,7 @@
   const steps = [
     {
       says: 'An email arrives: “I cancelled my plan. Why was I charged $14.99?” The rep looks up the account.',
+      at: () => $('account'),
       run: async () => {
         const input = $('account');
         await aim(input);
@@ -43,30 +44,23 @@
         for (const digit of 'demo-4812') {
           input.value += digit;
           await sleep(90);
+          if (!box.isConnected) return;
         }
         $('lookup').requestSubmit();
         await sleep(600);
       }
     },
+    { says: 'One sentence says what happened.', at: () => $('verdict') },
     {
-      says: 'One sentence says what happened.',
-      run: () => aim($('verdict'))
+      says: 'They sent the exit survey, and the final Confirm was not recorded. Ten days later the plan renewed.',
+      at: () => document.querySelector('.story')
     },
     {
-      says: 'They sent the exit survey, thought that was the end, and the final Confirm was never recorded. So the plan renewed.',
-      run: async () => {
-        await aim(document.querySelector('.story[data-outcome="abandoned"]'));
-      }
-    },
-    {
-      says: 'The rep replies: “You answered our exit survey, but the final Confirm step never reached us, so the plan renewed. '
-        + 'I’ve cancelled it now and refunded the $14.99.” Answered in a minute.',
-      run: async () => {}
+      says: 'The rep replies: “You answered our exit survey, but we have no record of the final Confirm step, and the plan renewed. '
+        + 'I’ve cancelled it now and refunded the $14.99.”',
+      at: () => document.querySelector('.story')
     }
   ];
-  steps[0].at = () => $('account');
-  steps[1].at = () => $('verdict');
-  steps[2].at = steps[3].at = () => document.querySelector('.story');
   let shown = -1;
   let reached = -1;
   let timer;
@@ -81,9 +75,10 @@
     if (i > reached) {
       reached = i;
       next.disabled = true;
-      await steps[i].run();
+      await (steps[i].run || (() => aim(steps[i].at())))();
+      if (!box.isConnected) return;
       next.disabled = false;
-    } else if (steps[i].at) {
+    } else {
       aim(steps[i].at());
     }
     // Plays on by itself from the newest step, with time to read; after Back it waits for Next.

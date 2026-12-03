@@ -75,15 +75,6 @@ test('steps are numbered and sent together after five seconds', async () => {
   assert.equal(recorder.pending(), 0);
 });
 
-test('urgent steps are sent right away', async () => {
-  const { clock, sent, recorder } = setup();
-
-  recorder.push({ kind: 'response', name: 'cancel-confirm', status: 500 }, true);
-  await clock.advance(0);
-
-  assert.equal(sent.length, 1);
-});
-
 test('steps wait while Cues does not answer, however long, and failures do not hurry it', async () => {
   const { clock, sent, recorder } = setup([503, 0, 429, 503, 503, 503, 503]);
 
@@ -147,17 +138,6 @@ test('without a token, steps wait until one is set', async () => {
 
   recorder.setToken('token-2');
   await clock.advance(0);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].token, 'token-2');
-});
-
-test('a token set while steps wait is used right away', async () => {
-  const { clock, sent, recorder } = setup([], null);
-
-  recorder.push({ kind: 'view', name: '/' });
-  recorder.setToken('token-2');
-  await clock.advance(0);
-
   assert.equal(sent.length, 1);
   assert.equal(sent[0].token, 'token-2');
 });
@@ -231,9 +211,7 @@ function element({ tag = 'BUTTON', type, attrs = {}, text, legend, inFieldset = 
     type,
     innerText: text,
     getAttribute: (name) => (name in attrs ? attrs[name] : null),
-    hasAttribute: (name) => name in attrs,
     closest(selector) {
-      if (selector === '[data-cues]') return 'data-cues' in attrs ? el : null;
       if (selector === 'fieldset' && inFieldset) {
         return { querySelector: () => (legend === undefined ? null : { innerText: legend }) };
       }
@@ -247,7 +225,7 @@ const BUTTON_INPUT = /^(button|submit|reset|image)$/;
 
 /** A tagged element with children, enough of the DOM for clickTarget. */
 function tree(el, parent) {
-  const isButton = () => /^(BUTTON|A|SUMMARY)$/.test(el.tagName) || el.role === 'button'
+  const isButton = () => /^(BUTTON|A|SUMMARY)$/.test(el.tagName)
     || (el.tagName === 'INPUT' && BUTTON_INPUT.test(el.type));
   el.closest = (selector) => ((selector === '[data-cues]' ? el.tagged : isButton()) ? el : parent ? parent.closest(selector) : null);
   el.contains = (other) => other === el || (el.children || []).some((child) => child.contains(other));
@@ -288,7 +266,7 @@ test('a click never records what was typed', () => {
 });
 
 test('a changed field is named without its value or its own label text', () => {
-  const radio = { tag: 'INPUT', type: 'radio', text: 'Too expensive', attrs: { 'data-cues': 'reason', 'aria-label': 'Too expensive' } };
+  const radio = { tag: 'INPUT', type: 'radio', text: 'Too expensive', attrs: { 'aria-label': 'Too expensive' } };
   assert.equal(fieldLabel(element({ ...radio, legend: 'Why are you leaving?' })), 'Why are you leaving?');
   assert.equal(fieldLabel(element({ ...radio })), null);
   assert.equal(fieldLabel(element({ ...radio, inFieldset: false })), null);

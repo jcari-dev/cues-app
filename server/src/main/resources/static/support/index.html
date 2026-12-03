@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cues Support Console</title>
+  <title>Cues support page</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
 </head>
@@ -15,7 +16,7 @@
         <span class="brand-name">Cues</span>
       </a>
       <span class="divider" aria-hidden="true"></span>
-      <span class="product">Support Console</span>
+      <span class="product">Support page</span>
     </div>
   </header>
 
@@ -36,7 +37,7 @@
         </label>
         <button id="submit" class="button button-primary" type="submit">Open trail</button>
       </form>
-      <p class="hint">Defaults to the last 30 days. Times show in your time zone: <span id="zone"></span>.</p>
+      <p class="hint">Defaults to the last 30 days. Times are in <span id="zone"></span>.</p>
     </section>
 
     <p id="error" class="alert" role="alert" hidden></p>
@@ -44,7 +45,7 @@
     <section id="empty" class="placeholder">
       <div class="placeholder-icon" aria-hidden="true"></div>
       <h1>Look up a customer trail</h1>
-      <p>Enter an account ID to see what the customer clicked, how the server answered, and whether any steps are missing. Every lookup is recorded in that account's trail.</p>
+      <p>Enter an account ID to see what the customer clicked, how the server answered, and whether any steps are missing. Lookups are recorded in that account's trail.</p>
       <p><a id="setup" class="link" href="setup.html">Connect your site</a></p>
     </section>
 
@@ -100,7 +101,6 @@
               <dl class="details">
                 <div><dt>Steps verified</dt><dd id="chain-checked"></dd></div>
                 <div><dt>Method</dt><dd>SHA-256 hash chain</dd></div>
-                <div><dt>This lookup</dt><dd>Recorded in the trail</dd></div>
               </dl>
             </div>
           </section>
@@ -110,7 +110,7 @@
               <h2 id="ticket-title">Ticket summary</h2>
               <span>
                 <button id="copy" class="button button-small" type="button">Copy</button>
-                <a id="record" class="button button-small" href="#" download title="Every step, failures included, with the seal check. Neutral, for either side of a dispute.">Download record</a>
+                <a id="record" class="button button-small" href="#" download title="Every step except support views and downloads, with the seal check. Neutral, for either side of a dispute.">Download record</a>
               </span>
             </div>
             <div class="panel-body">
@@ -121,7 +121,7 @@
           <section class="panel" aria-labelledby="legend-title">
             <div class="panel-head"><h2 id="legend-title">Reading the timeline</h2></div>
             <ul class="legend panel-body">
-              <li><span class="tag tag-browser">Browser</span> Reported by the customer's browser.</li>
+              <li><span class="tag">Browser</span> Reported by the customer's browser.</li>
               <li><span class="tag tag-server">Server</span> Recorded by your backend. Strongest evidence.</li>
               <li><span class="badge badge-warn">Gap</span> Steps that never arrived. Not proof of anything.</li>
             </ul>

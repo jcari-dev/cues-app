@@ -32,8 +32,8 @@ else
   fi
   mv .env.tmp .env
   echo "Created .env with fresh secrets for $site."
-  echo "If you ever recreate it, run docker compose down -v first. That deletes stored data, but the database keeps its first password."
+  echo "If you ever recreate it, run docker compose down -v first. The database keeps its first password, so this deletes its data too."
 fi
-docker compose up -d --build
-echo "In about 20 seconds, open http://localhost:8080/support/setup.html to connect your site."
+docker compose up -d --build --wait
+echo "Open http://localhost:8080/support/setup.html to connect your site."
 echo "Sign in as admin with CUES_ADMIN_PASSWORD from .env."

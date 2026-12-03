@@ -14,7 +14,7 @@ public enum Kind {
     RESPONSE,
     /** The app backend recorded something only it knows. */
     EVENT,
-    /** A support rep opened the trail. */
+    /** A support rep opened, downloaded, held or released the trail. */
     ACCESS;
 
     public String dbValue() {

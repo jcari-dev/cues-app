@@ -13,10 +13,7 @@ spring:
     banner-mode: off
 
 server:
-  port: ${PORT:8080}
   forward-headers-strategy: native
-  error:
-    include-message: never
 
 cues:
   signing-secret: ${CUES_SIGNING_SECRET:}

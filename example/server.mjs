@@ -1,4 +1,4 @@
-// A sample subscription app connected to Cues. Needs Node 20.6 or later, no packages.
+// A sample subscription app connected to Cues. Needs Node 22 or later, no packages.
 //
 // Before starting Cues:
 //   CUES_ALLOWED_ORIGINS in .env must list http://localhost:3000, which the setup script offers.
@@ -25,8 +25,8 @@ const customer = 'customer-1001'; // A real app reads this from the signed-in se
 const template = readFileSync(new URL('index.html', import.meta.url), 'utf8');
 let cancellation = null;
 
-function cuesToken(account, hours = 12) {
-  const expires = Math.floor(Date.now() / 1000 + hours * 3600);
+function cuesToken(account) {
+  const expires = Math.floor(Date.now() / 1000 + 12 * 3600);
   const payload = Buffer.from(`${account}\n${expires}`).toString('base64url');
   const signature = createHmac('sha256', signingSecret).update(`v1.${payload}`).digest('base64url');
   return `v1.${payload}.${signature}`;

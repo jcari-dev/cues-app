@@ -24,7 +24,7 @@ class JourneyMatcherTest {
     private final List<Trail.Entry> entries = new ArrayList<>();
 
     private void step(String kind, String name, String label, Integer status, String requestId, long at) {
-        entries.add(new Trail.Entry("step", (long) entries.size() + 1, kind, "event".equals(kind) ? "server" : "browser", name, label,
+        entries.add(new Trail.Entry((long) entries.size() + 1, kind, "event".equals(kind) ? "server" : "browser", name, label,
                 status, requestId, Map.of(), START.plusSeconds(at), null, false));
     }
 
@@ -56,7 +56,7 @@ class JourneyMatcherTest {
 
     private Summary summary() {
         return Summary.of("4812", List.of(), entries.stream().filter(entry -> "event".equals(entry.kind())).toList(), List.of(),
-                new ChainCheck(true, 0, null, null), ZoneId.of("UTC"), attempts());
+                new ChainCheck(true, 0, null), ZoneId.of("UTC"), attempts());
     }
 
     @Test
@@ -259,7 +259,7 @@ class JourneyMatcherTest {
         click("Cancel subscription", 0);
 
         assertVerdict("abandoned", "stopped after “Cancel subscription”");
-        assertTrue(summary().detail().endsWith(", then nothing more was recorded."), summary().detail());
+        assertTrue(summary().detail().endsWith(", then nothing more under this name."), summary().detail());
         assertEquals("in-progress", JourneyMatcher.match(entries, START.plusSeconds(60)).getFirst().outcome());
     }
 
@@ -294,7 +294,7 @@ class JourneyMatcherTest {
     @Test
     void gapsInsideAnAttemptAreCounted() {
         click("Cancel subscription", 0);
-        entries.add(new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(), START, 2, true));
+        entries.add(new Trail.Entry(null, "gap", "system", "Recording gap", null, null, null, Map.of(), START, 2, true));
 
         assertEquals(2, only().missing());
     }

@@ -10,8 +10,8 @@ import java.util.stream.Collectors;
 
 /**
  * A plain-text record of one account's trail that either side of a dispute can read: the
- * verdict, the seal check and every step, failures included. It
- * states facts and their limits and takes no side.
+ * verdict, the seal check and every step in the period except support views and downloads. It states facts and their limits
+ * and takes no side.
  */
 final class DisputeRecord {
 
@@ -35,7 +35,7 @@ final class DisputeRecord {
         lines.add("");
         lines.add("SEAL");
         lines.add(trail.chain().intact()
-                ? "Intact. " + trail.chain().checked() + " steps checked when this record was exported; none was changed, removed or reordered."
+                ? "Intact. " + trail.chain().checked() + " stored steps checked when this record was exported; each matches its hash chain."
                 : "Broken. " + trail.chain().problem());
         lines.add("");
         lines.add("TIMELINE (" + zone.getId() + ")");
@@ -48,9 +48,9 @@ final class DisputeRecord {
         }
         lines.add("");
         lines.add("ABOUT THIS RECORD");
-        lines.add("Browser steps are reported by the customer's browser and cover only the parts of the site the company tagged. "
-                + "Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. "
-                + "Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. "
+        lines.add("Browser steps are reported by the customer's browser and cover the pages opened and the parts of the site the company tagged. "
+                + "Server steps are reported by the company's server. Nothing the customer typed is recorded; the text of buttons and the names of fields are. "
+                + "Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps when a later step of the same visit arrived. "
                 + "Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. "
                 + "Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.");
         return String.join("\n", lines) + "\n";
@@ -78,8 +78,8 @@ final class DisputeRecord {
         };
     }
 
-    private static String answer(Integer status) {
-        if (status == null || status == 0) {
+    private static String answer(int status) {
+        if (status == 0) {
             return "No answer reached the browser";
         }
         return status >= 500 ? "Server failed with error " + status
@@ -88,7 +88,7 @@ final class DisputeRecord {
     }
 
     private static String details(Trail.Entry entry) {
-        if (entry.detail() == null || entry.detail().isEmpty()) {
+        if (entry.detail().isEmpty()) {
             return "";
         }
         return ", " + entry.detail().entrySet().stream().map(e -> e.getKey() + ": " + e.getValue()).collect(Collectors.joining(", "));

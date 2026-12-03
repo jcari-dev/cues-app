@@ -41,16 +41,16 @@ Signers for Node, Python and PHP are on the setup page your server shows at `/su
 
 | Field | Rule |
 | --- | --- |
-| `visit` | 8 to 40 of `A-Z a-z 0-9 _ -`. New for every page load. |
+| `visit` | 8 to 40 of `A-Z a-z 0-9 _ -`. New for every page load, and when the account changes. |
 | `steps` | 1 to 50 steps. |
 | `n` | Step number within the visit, from 1. A missing number is shown as a gap. |
 | `id` | 6 to 40 of `A-Z a-z 0-9 _ -`. Unique within the visit. Resending the same id is ignored, so retries are safe. |
 | `t` | Client time in epoch milliseconds. Ignored if it is more than 5 minutes from server time, and the receive time is used instead. |
 | `kind` | `view`, `click`, `change` or `response`. A `change` says a form field changed; it never carries the value. |
 | `name` | For a view, the page path. Otherwise the tag: 1 to 64 of `a-z 0-9 . _ -`, starting with a letter or digit. |
-| `label` | Optional. For a click, the visible text of the clicked element. For a change, the field's name, such as its `aria-label`. For a response, the label of the click it answers. |
+| `label` | Optional. For a click, the `aria-label` of the clicked element, or else its visible text. For a change, the field's name, such as its `aria-label`. For a response, the label of the click it answers. |
 | `status` | Required for a response: 0 to 599. Use 0 when no answer reached the browser. |
-| `req` | Optional request id from the server's `x-request-id` header. |
+| `req` | Optional request id from the server's `x-request-id` header, by the rule for `requestId` below. An invalid one is dropped. |
 
 The answer is `{"accepted": n}`, the number of new steps stored.
 
@@ -68,29 +68,25 @@ The answer is `{"accepted": n}`, the number of new steps stored.
 }
 ```
 
-`id` is 6 to 40 of `A-Z a-z 0-9 _ -` and makes retries safe. `requestId` is 1 to 100 of `A-Z a-z 0-9 _ . : / = + -`. `data` holds at most 20 entries. The answer is `{"accepted": n}`.
+`id` is 6 to 40 of `A-Z a-z 0-9 _ -` and makes retries safe. `requestId` is 1 to 100 of `A-Z a-z 0-9 _ . : / = + -`. `name` and the keys of `data`, at most 20, follow the rule for a tag above. The answer is `{"accepted": n}`.
 
 ## Cleaning on the server
 
 Every label, path and value is cleaned before it is stored:
 
-- Paths lose their query string and fragment. Segments that are emails become `:email`, UUIDs become `:id`, and runs of six or more digits become `:num`. At most 200 characters.
-- Labels (at most 80 characters) and values (at most 200) lose control characters and extra spaces. Emails become `[email]` and runs of six or more digits, even with spaces, dots, dashes, slashes or underscores between them, become `[number]`.
+- Paths lose their query string and fragment. Segments that are emails become `:email`, UUIDs become `:id`, and those with six or more digits become `:num`. At most 200 characters.
+- Labels (at most 80 characters) and values (at most 200) lose control characters and extra spaces. Emails become `[email]` and runs of six or more digits, even with spaces, dots, commas, dashes, slashes, underscores or parentheses between them, become `[number]`.
 
 ## Errors
 
-Errors answer with `{"error": "a sentence saying what to fix"}`.
+A step or event that Cues refuses answers with `{"error": "a sentence saying what to fix"}`.
 
 | Status | Meaning | What the script does |
 | --- | --- | --- |
-| 400 | The batch is invalid. | Drops it and logs the reason in debug mode. |
-| 401 | The token is missing, invalid or expired. | Stops sending and keeps steps until `cues.setToken` is called. |
+| 400 | The batch is invalid. | Drops it and logs the status in debug mode. |
+| 401 | The token is missing, invalid or expired. | Stops sending and keeps steps until it has a new one, from `data-token-url` or `cues.setToken`. |
 | 403 | The origin is not allowed, or no origins are configured. | Browsers hide this answer from the script, so it keeps trying. |
 | 411 | The body has no `Content-Length`. | Not sent by the script. |
 | 413 | More than 50 steps in one batch, or more than 64 KB. | Not sent by the script. |
 | 429 | More than 120 batches a minute or 10,000 steps a day for one account. | Tries again after 2 seconds, then less often, up to every 30. Keeps the newest 500 steps. |
 | 5xx | The server failed. | Same as 429. |
-
-## Hash chain
-
-Each account's steps are stored with a sequence number and a SHA-256 hash over the previous step's hash and the step's canonical fields, joined by the unit separator `U+001F`. A missing value is written as `U+0000`, and times are truncated to microseconds. The first step links to 32 zero bytes. When old steps are pruned, the last pruned hash is kept so the rest of the chain still verifies.

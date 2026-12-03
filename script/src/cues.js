@@ -1,4 +1,4 @@
-/*! cues v0.1.0 | Apache-2.0 | https://github.com/jcari-dev/cues */
+/*! cues v0.1.0 | Apache-2.0 | https://github.com/jcari-dev/cues-app */
 (function (global) {
   'use strict';
 
@@ -95,7 +95,7 @@
           renew();
         } else if (status === 0 || status === 429 || status >= 500) {
           wait = Math.min(wait * 2 || 2000, MAX_WAIT_MS);
-          log('No answer from Cues. Is this site in CUES_ALLOWED_ORIGINS? Trying again in ' + wait / 1000 + ' s.');
+          log((status ? 'Cues answered ' + status : 'No answer from Cues. Is this site in CUES_ALLOWED_ORIGINS?') + ' Trying again in ' + wait / 1000 + ' s.');
           if (timer !== null) { clearTimer(timer); timer = null; }
           schedule(wait);
         } else {
@@ -191,7 +191,7 @@
     }
 
     var endpoint = server.replace(/\/+$/, '') + '/v1/steps';
-    var nativeFetch = global.fetch ? global.fetch.bind(global) : null;
+    var nativeFetch = global.fetch.bind(global);
     var recorder = createRecorder({
       endpoint: endpoint,
       token: data.token,
@@ -200,7 +200,6 @@
       log: log,
       transport: {
         post: function (url, payload) {
-          if (!nativeFetch) return Promise.resolve(0);
           return nativeFetch(url, {
             method: 'POST',
             body: payload,
@@ -210,7 +209,7 @@
           }).then(function (r) { return r.status; }, function () { return 0; });
         },
         beacon: function (url, payload) {
-          return !!(nav.sendBeacon && nav.sendBeacon(url, new Blob([payload], { type: 'text/plain' })));
+          return nav.sendBeacon(url, new Blob([payload], { type: 'text/plain' }));
         }
       }
     });
@@ -220,7 +219,7 @@
     var asked = 0;
     var tokens = 0;
     function renew() {
-      if (!data.tokenUrl || !nativeFetch) return;
+      if (!data.tokenUrl) return;
       var current = tokens;
       setTimeout(function () {
         if (current !== tokens) return;
@@ -293,45 +292,41 @@
       recorder.push({ kind: 'response', name: click.tag, label: click.label, status: Math.min(status, 599), req: req || undefined }, status === 0 || status >= 400);
     }
 
-    if (nativeFetch) {
-      global.fetch = function (input, init) {
-        var click = takeAction(input, init);
-        var request = nativeFetch(input, init);
-        return click ? request.then(function (response) {
-          if (response.status) answered(click, response.status, response.headers && response.headers.get('x-request-id'));
-          return response;
-        }, function (error) {
-          // A cancelled request says nothing about the server.
-          if (error && /^(TypeError|TimeoutError)$/.test(error.name)) answered(click, 0);
-          throw error;
-        }) : request;
-      };
-    }
+    global.fetch = function (input, init) {
+      var click = takeAction(input, init);
+      var request = nativeFetch(input, init);
+      return click ? request.then(function (response) {
+        if (response.status) answered(click, response.status, response.headers && response.headers.get('x-request-id'));
+        return response;
+      }, function (error) {
+        // A cancelled request says nothing about the server.
+        if (error && /^(TypeError|TimeoutError)$/.test(error.name)) answered(click, 0);
+        throw error;
+      }) : request;
+    };
 
     // XMLHttpRequest (axios, jQuery) is linked the same way.
-    var xhr = global.XMLHttpRequest && global.XMLHttpRequest.prototype;
-    if (xhr) {
-      var open = xhr.open;
-      var send = xhr.send;
-      xhr.open = function (method, url) {
-        this.cuesRequest = { method: method, url: String(url) };
-        return open.apply(this, arguments);
-      };
-      xhr.send = function () {
-        var request = this;
-        var sent = request.cuesRequest;
-        var click = sent && takeAction(sent.url, sent);
-        if (click) {
-          // Once per send, so a reused request never answers for an earlier click.
-          var aborted = false;
-          request.addEventListener('abort', function () { aborted = true; }, { once: true });
-          request.addEventListener('loadend', function () {
-            if (!aborted && sent === request.cuesRequest) answered(click, request.status, request.getResponseHeader('x-request-id'));
-          }, { once: true });
-        }
-        return send.apply(request, arguments);
-      };
-    }
+    var xhr = global.XMLHttpRequest.prototype;
+    var open = xhr.open;
+    var send = xhr.send;
+    xhr.open = function (method, url) {
+      this.cuesRequest = { method: method, url: String(url) };
+      return open.apply(this, arguments);
+    };
+    xhr.send = function () {
+      var request = this;
+      var sent = request.cuesRequest;
+      var click = sent && takeAction(sent.url, sent);
+      if (click) {
+        // Once per send, so a reused request never answers for an earlier click.
+        var aborted = false;
+        request.addEventListener('abort', function () { aborted = true; }, { once: true });
+        request.addEventListener('loadend', function () {
+          if (!aborted && sent === request.cuesRequest) answered(click, request.status, request.getResponseHeader('x-request-id'));
+        }, { once: true });
+      }
+      return send.apply(request, arguments);
+    };
 
     global.document.addEventListener('click', function (event) {
       var target = clickTarget(event.target);

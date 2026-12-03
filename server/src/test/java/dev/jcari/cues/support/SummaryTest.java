@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class SummaryTest {
 
     private static final ZoneId UTC = ZoneId.of("UTC");
-    private static final ChainCheck INTACT = new ChainCheck(true, 3, null, null);
+    private static final ChainCheck INTACT = new ChainCheck(true, 3, null);
     private static final Instant START = Instant.parse("2026-11-03T17:55:00Z");
 
     private final List<Step> steps = new ArrayList<>();
@@ -42,8 +42,7 @@ class SummaryTest {
     @Test
     void missingStepsAreMentioned() {
         add(Kind.VIEW, "/account/plan", null, null, 1);
-        add(Kind.CLICK, "cancel-confirm", null, null, 3);
-        add(Kind.RESPONSE, "cancel-confirm", null, 200, 4);
+        add(Kind.VIEW, "/account/plan", null, null, 3);
 
         Summary summary = summary();
 
@@ -57,7 +56,7 @@ class SummaryTest {
         add(Kind.RESPONSE, "cancel-confirm", null, 200, 2);
 
         Summary summary = Summary.of("4812", steps, List.of(), List.of(),
-                new ChainCheck(false, 1, 2L, "Step 2 was changed after it was recorded."), UTC, List.of());
+                new ChainCheck(false, 1, "Step 2 was changed after it was recorded."), UTC, List.of());
 
         assertEquals("fail", summary.tone());
         assertEquals("This trail failed its integrity check.", summary.title());

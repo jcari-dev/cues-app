@@ -9,7 +9,7 @@ subprojects {
     tasks.withType<JavaCompile>().configureEach {
         options.release = 21
         options.encoding = "UTF-8"
-        options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all", "-Werror"))
+        options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
     }
 
     tasks.withType<Test>().configureEach {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cues: see what your customer actually clicked</title>
-  <meta name="description" content="Cues records the clicks that matter, links each one to your server's answer, and seals it so support can trust it.">
+  <meta name="description" content="Cues records the clicks that matter, links each one to your server's answer, and chains the steps so an edit shows.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="site.css">
 </head>
@@ -12,7 +12,7 @@
   <header class="hero">
     <p class="brand"><span class="mark" aria-hidden="true"></span>cues</p>
     <h1>See what your customer actually clicked.</h1>
-    <p class="lede">“I cancelled! Why was I charged?” Support sees exactly what happened, in one sentence.</p>
+    <p class="lede">For small subscription apps. A customer says “I cancelled! Why was I charged?” Support sees what was clicked and how your server answered, in one sentence.</p>
   </header>
 
   <main>
@@ -22,7 +22,7 @@
         <div class="app">
           <div class="app-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="app-url">example-app.com/account</span>
+            <span class="app-url">example-app.com/account/plan</span>
             <button id="close-tab" class="close-tab" type="button">Close tab</button>
           </div>
           <div id="app-body" class="app-body">
@@ -38,29 +38,26 @@
               <span class="plan-icon" aria-hidden="true"></span>
             </div>
 
-            <div>
-              <div id="step-cancel" class="app-actions">
-                <button id="cancel" class="btn btn-danger hint" type="button">Cancel subscription</button>
-              </div>
+            <div id="step-cancel" class="app-actions">
+              <button id="cancel" class="btn btn-danger hint" type="button">Cancel subscription</button>
+            </div>
 
-              <div id="step-survey" class="confirm" hidden>
-                <fieldset class="reason-group">
-                  <legend>Sorry to see you go. Why are you leaving?</legend>
-                  <label class="reason"><input id="reason" type="radio" name="reason"> Too expensive</label>
-                  <label class="reason"><input type="radio" name="reason"> Not using it</label>
-                </fieldset>
-                <div class="app-actions">
-                  <button id="survey" class="btn hint" type="button">Submit</button>
-                </div>
+            <div id="step-survey" class="confirm" hidden>
+              <fieldset class="reason-group">
+                <legend>Sorry to see you go. Why are you leaving?</legend>
+                <label class="reason"><input id="reason" type="radio" name="reason"> Too expensive</label>
+                <label class="reason"><input type="radio" name="reason"> Not using it</label>
+              </fieldset>
+              <div class="app-actions">
+                <button id="survey" class="btn hint" type="button">Submit</button>
               </div>
+            </div>
 
-              <div id="step-confirm" class="confirm" hidden>
-                <p>Thanks! One last step: your plan stays active until you confirm.</p>
-                <div class="app-actions">
-                  <button id="confirm" class="btn btn-danger hint" type="button">Confirm cancellation</button>
-                </div>
+            <div id="step-confirm" class="confirm" hidden>
+              <p>Thanks! One last step: your plan stays active until you confirm.</p>
+              <div class="app-actions">
+                <button id="confirm" class="btn btn-danger hint" type="button">Confirm cancellation</button>
               </div>
-
             </div>
 
             <p id="app-message" class="app-message" role="status" hidden></p>
@@ -73,7 +70,7 @@
         <span id="cursor" class="cursor" aria-hidden="true" hidden><svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.8 L14.6 20.4 L11.7 14 L18 14 Z" fill="#111827" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
 
         <div class="server-mode">
-          <span>Your server will</span>
+          <span>When they confirm, your server will</span>
           <div class="segmented" role="group" aria-label="How your server answers">
             <button type="button" aria-pressed="true" data-fails="true">fail</button>
             <button type="button" aria-pressed="false" data-fails="false">save it</button>
@@ -84,13 +81,14 @@
       <div class="side">
         <p class="side-label"><span class="num">2</span> What support sees</p>
         <iframe id="support" class="support" title="The Cues support page" src="about:blank"></iframe>
-        <p class="note">This is the real support page. Your clicks choose which sample account opens, and a real Cues server gave its answers. Times are in New York.
+        <p class="note">This is the real support page. Your clicks choose which sample account opens, and a real Cues server gave its answers.
           <button id="tamper" class="tamper" type="button" hidden>Edit this trail in the database</button></p>
       </div>
     </section>
 
     <div class="replay">
       <a class="next" href="console.html">Open the support page</a>
+      <a class="link" href="../server/src/main/resources/static/support/setup.html">See the setup</a>
       <button id="reset" class="link" type="button">Replay</button>
     </div>
 
@@ -110,15 +108,15 @@
         <article class="card card-cues">
           <p class="card-kicker">Cues</p>
           <p class="card-title">Receipts for the clicks that matter</p>
-          <p>Only the parts you tag, never what people type. Linked to your server's answer and sealed against edits.</p>
+          <p>Page addresses and the flows you tag, never what people type. Linked to your server's answer and sealed so edits show.</p>
         </article>
       </div>
     </section>
 
     <section class="facts" aria-label="Key facts">
-      <p><b>One script tag.</b> Under 6 KB, no dependencies.</p>
+      <p><b>Small to add.</b> One script tag, a wrapper, a token route and a save call. The script is under 6 KB gzipped.</p>
       <p><b>Tamper-evident.</b> Every step is chained with SHA-256.</p>
-      <p><b>Private by default.</b> No typing. Only the parts of your app you tag, never what was entered. Honors Do Not Track.</p>
+      <p><b>Private by default.</b> Nothing typed is recorded. Honors Do Not Track.</p>
       <p><b>Self-hosted.</b> Java and Postgres in one Docker Compose file.</p>
     </section>
   </main>

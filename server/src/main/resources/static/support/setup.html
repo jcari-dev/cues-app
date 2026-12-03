@@ -13,7 +13,7 @@
     <div class="appbar-inner">
       <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span class="brand-name">Cues</span></a>
       <span class="divider" aria-hidden="true"></span>
-      <span class="product">Connect your site</span>
+      <h1 class="product">Connect your site</h1>
     </div>
   </header>
 
@@ -166,7 +166,7 @@ cues.record(accountId, "__FLOW__", requestId, Map.of())  // Only after it is rea
           <label class="field field-account"><span class="field-label">Account ID</span><input id="account" required maxlength="64"></label>
           <button class="button button-primary" type="submit">Check</button>
         </form>
-        <ul id="results" class="checks" role="status"></ul>
+        <div role="status"><ul id="results" class="checks"></ul></div>
       </div>
     </section>
   </main>

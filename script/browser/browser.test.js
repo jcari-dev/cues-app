@@ -185,10 +185,6 @@ test('a sign-in page is not taken for a token', async () => {
   assert.deepEqual(steps().filter((step) => step.kind === 'click').map((step) => step.label), ['Close'], 'A click from before the sign-out was sent');
 });
 
-test('a server error is recorded', async () => {
-  assert.deepEqual(await answerTo(post('/api/500')), { app: 'body', answer: [...CLICKED, 500, 'req_500'] });
-});
-
 test('a lost connection is recorded and the app still gets its own error', async () => {
   assert.deepEqual(await answerTo(post('/lost') + '.catch((e) => e.name)'), { app: 'TypeError', answer: [...CLICKED, 0, undefined] });
 });

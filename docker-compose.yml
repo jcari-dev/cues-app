@@ -19,6 +19,11 @@ services:
       CUES_DEMO: ${CUES_DEMO:-false}
     ports:
       - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   db:
     image: postgres:17-alpine
@@ -40,7 +45,8 @@ services:
     profiles: ["https"]
     restart: unless-stopped
     depends_on:
-      - cues
+      cues:
+        condition: service_healthy
     environment:
       CUES_DOMAIN: ${CUES_DOMAIN:-localhost}
     ports:

@@ -8,7 +8,6 @@ import dev.jcari.cues.IntegrationTest;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,15 +21,20 @@ class TamperTest extends IntegrationTest {
 
     private static final String ACCOUNT = "tamper-1";
     private static final int STEPS = 40;
-    private static final int EDITS = Integer.getInteger("cues.tamperEdits", 500);
 
-    private static final List<String> EDITS_SQL = List.of(
+    private static final List<String> EDITS = List.of(
             "update steps set name = name || 'x' where account = :account and seq = :seq",
             "update steps set label = coalesce(label, '') || 'x' where account = :account and seq = :seq",
             "update steps set status = coalesce(status, 0) + 1 where account = :account and seq = :seq",
             "update steps set received_at = received_at + interval '1 second' where account = :account and seq = :seq",
             "update steps set client_time = client_time - interval '1 minute' where account = :account and seq = :seq",
             "update steps set kind = case when kind = 'view' then 'click' else 'view' end where account = :account and seq = :seq",
+            "update steps set uid = uid || 'x' where account = :account and seq = :seq",
+            "update steps set source = 'server' where account = :account and seq = :seq",
+            "update steps set visit = visit || 'x' where account = :account and seq = :seq",
+            "update steps set visit_n = visit_n + 100 where account = :account and seq = :seq",
+            "update steps set request_id = 'req_x' where account = :account and seq = :seq",
+            "update steps set detail = 'a=b' where account = :account and seq = :seq",
             "delete from steps where account = :account and seq = :seq");
 
     @Autowired
@@ -64,18 +68,11 @@ class TamperTest extends IntegrationTest {
 
     @Test
     void everyDirectEditIsDetected() {
-        Random random = new Random(42);
-        for (int i = 0; i < EDITS; i++) {
-            String sql = EDITS_SQL.get(random.nextInt(EDITS_SQL.size()));
-            long seq = 1 + random.nextInt(STEPS);
-            ChainCheck check = editAndVerify(sql, seq);
-            assertFalse(check.intact(), () -> "Not detected: " + sql + " at step " + seq);
+        for (String sql : EDITS) {
+            for (int seq = 1; seq <= STEPS; seq++) {
+                assertFalse(editAndVerify(sql, seq).intact(), "Not detected: " + sql + " at step " + seq);
+            }
         }
-    }
-
-    @Test
-    void removingTheNewestStepIsDetected() {
-        assertFalse(editAndVerify("delete from steps where account = :account and seq = :seq", STEPS).intact());
     }
 
     @Test

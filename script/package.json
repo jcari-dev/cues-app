@@ -1,23 +1,11 @@
 {
-  "name": "cues",
-  "version": "0.1.0",
-  "description": "Tamper-evident action receipts for support teams. Browser script.",
-  "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jcari-dev/cues-.git",
-    "directory": "script"
-  },
-  "main": "src/cues.js",
-  "files": [
-    "src/cues.js"
-  ],
+  "private": true,
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "node --test browser/*.test.js",
     "size": "node scripts/size.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   }
 }

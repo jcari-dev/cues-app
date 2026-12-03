@@ -2,7 +2,7 @@ package dev.jcari.cues.ledger;
 
 import java.util.Locale;
 
-/** Who reported a step. Server records outrank browser steps when the two disagree. */
+/** Who reported a step. */
 public enum Source {
     BROWSER,
     SERVER,

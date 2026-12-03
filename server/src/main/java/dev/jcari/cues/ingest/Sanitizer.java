@@ -1,14 +1,13 @@
 package dev.jcari.cues.ingest;
 
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Removes personal data before anything is stored. */
+/** Masks emails and long numbers before anything is stored. */
 public final class Sanitizer {
 
     /** Tags, event names and detail keys: lowercase, digits, '.', '_' and '-', up to 64 characters. */
-    public static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
+    private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
 
     static final int MAX_PATH = 200;
     static final int MAX_LABEL = 80;
@@ -20,7 +19,7 @@ public final class Sanitizer {
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\p{Zl}\\p{Zp}]");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+");
-    private static final Pattern NUMBER_RUN = Pattern.compile("\\d[\\d\\p{Z}\\p{Pd}./_]*\\d");
+    private static final Pattern NUMBER_RUN = Pattern.compile("\\d[\\d\\p{Z}\\p{Pd}.,()/_]*\\d");
     private static final Pattern UUID = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
 
@@ -78,8 +77,7 @@ public final class Sanitizer {
     }
 
     private static String maskSegment(String segment) {
-        String lower = segment.toLowerCase(Locale.ROOT);
-        if (lower.contains("@") || lower.contains("%40")) {
+        if (segment.contains("@") || segment.contains("%40")) {
             return ":email";
         }
         if (UUID.matcher(segment).find()) {

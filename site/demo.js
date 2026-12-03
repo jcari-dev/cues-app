@@ -8,13 +8,17 @@
   const STEPS = ['step-cancel', 'step-survey', 'step-confirm'];
   let serverFails = true;
   let opened = null;
+  let run = 0;
+  let playing = false;
 
   function show(page) {
     $('support').contentWindow.location.replace(`console.html${page}`);
   }
 
   function goTo(step, hinted) {
+    const focused = document.activeElement.closest('.app-body');
     for (const id of STEPS) $(id).hidden = id !== step;
+    if (focused && !playing && step) $(step).querySelector('input, button').focus({ preventScroll: true });
     $('close-tab').disabled = step !== 'step-confirm';
     document.querySelectorAll('.hint').forEach((node) => node.classList.remove('hint'));
     if (hinted) $(hinted).classList.add('hint');
@@ -91,8 +95,6 @@
 
   // Autoplay: a cursor plays the customer once. Any real click hands control to the visitor.
   const cursor = $('cursor');
-  let run = 0;
-  let playing = false;
 
   function stopAutoplay() {
     run += 1;

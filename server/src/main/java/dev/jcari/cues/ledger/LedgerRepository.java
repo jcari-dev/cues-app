@@ -66,9 +66,6 @@ class LedgerRepository {
     }
 
     Set<String> knownUids(String account, Collection<String> uids) {
-        if (uids.isEmpty()) {
-            return Set.of();
-        }
         return new HashSet<>(jdbc.sql("select uid from steps where account = :account and uid in (:uids)")
                 .param("account", account)
                 .param("uids", uids)
@@ -135,12 +132,12 @@ class LedgerRepository {
     }
 
     Optional<Instant> lastAccess(String account, String rep, String label) {
-        return jdbc.sql("select max(received_at) from steps where account = :account and kind = 'access' "
+        return jdbc.sql("select max(received_at) as at from steps where account = :account and kind = 'access' "
                         + "and name = :rep and label = :label")
                 .param("label", label)
                 .param("account", account)
                 .param("rep", rep)
-                .query((rs, row) -> Optional.ofNullable(instant(rs, 1)))
+                .query((rs, row) -> Optional.ofNullable(instant(rs, "at")))
                 .single();
     }
 
@@ -195,11 +192,6 @@ class LedgerRepository {
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
-        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
-        return value == null ? null : value.toInstant();
-    }
-
-    private static Instant instant(ResultSet rs, int column) throws SQLException {
         OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
         return value == null ? null : value.toInstant();
     }

@@ -10,10 +10,10 @@ import java.time.temporal.ChronoUnit;
  * Computes step hashes. Each hash is SHA-256 over the previous hash plus a canonical encoding of
  * the step, so changing, removing or reordering any stored step breaks every hash after it.
  */
-public final class HashChain {
+final class HashChain {
 
     /** The previous hash of an account's very first step. */
-    public static final byte[] GENESIS = new byte[32];
+    static final byte[] GENESIS = new byte[32];
 
     private static final char SEPARATOR = '\u001f';
     private static final String NULL = "\u0000";
@@ -21,7 +21,7 @@ public final class HashChain {
     private HashChain() {
     }
 
-    public static byte[] hash(Step step) {
+    static byte[] hash(Step step) {
         MessageDigest sha256 = sha256();
         sha256.update(step.prevHash());
         sha256.update(canonical(step).getBytes(StandardCharsets.UTF_8));
@@ -29,7 +29,7 @@ public final class HashChain {
     }
 
     /** Instants are stored with microsecond precision, so hashing must use the same precision. */
-    public static Instant truncate(Instant instant) {
+    static Instant truncate(Instant instant) {
         return instant == null ? null : instant.truncatedTo(ChronoUnit.MICROS);
     }
 

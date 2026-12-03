@@ -54,9 +54,10 @@ public final class CuesToken {
     /**
      * Checks the signature and expiry of {@code token}.
      *
+     * @return the account
      * @throws InvalidTokenException if the token is malformed, signed with another secret, or expired
      */
-    public Claims verify(String token, Instant now) {
+    public String verify(String token, Instant now) {
         Objects.requireNonNull(now, "now");
         if (token == null) {
             throw new InvalidTokenException(Reason.MALFORMED);
@@ -78,11 +79,10 @@ public final class CuesToken {
         if (!ACCOUNT_PATTERN.matcher(account).matches()) {
             throw new InvalidTokenException(Reason.MALFORMED);
         }
-        Instant expiresAt = parseExpiry(claims.substring(split + 1));
-        if (!now.isBefore(expiresAt)) {
+        if (!now.isBefore(parseExpiry(claims.substring(split + 1)))) {
             throw new InvalidTokenException(Reason.EXPIRED);
         }
-        return new Claims(account, expiresAt);
+        return account;
     }
 
     static void requireAccount(String account) {
@@ -116,10 +116,6 @@ public final class CuesToken {
         } catch (NumberFormatException | DateTimeException e) {
             throw new InvalidTokenException(Reason.MALFORMED);
         }
-    }
-
-    /** The verified contents of a token. */
-    public record Claims(String account, Instant expiresAt) {
     }
 
     /** Why a token was rejected. */

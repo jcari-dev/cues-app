@@ -8,9 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Settings read from {@code CUES_*} environment variables. Invalid values stop the server at
@@ -20,12 +18,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record CuesProperties(
         String signingSecret,
         String serverKey,
-        @DefaultValue List<String> allowedOrigins,
-        @DefaultValue("90") int retentionDays,
-        @DefaultValue Admin admin,
-        @DefaultValue List<String> reps) {
+        List<String> allowedOrigins,
+        int retentionDays,
+        Admin admin,
+        List<String> reps) {
 
-    private static final Pattern REP_NAME = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
     private static final String BCRYPT_PREFIX = "{bcrypt}";
 
     public CuesProperties {
@@ -46,7 +43,7 @@ public record CuesProperties(
             int colon = rep.indexOf(':');
             String name = colon < 0 ? rep : rep.substring(0, colon);
             String password = colon < 0 ? "" : rep.substring(colon + 1);
-            require(REP_NAME.matcher(name).matches(),
+            require(Sanitizer.isName(name),
                     "CUES_REPS: \"" + name + "\" must be 1-64 lowercase letters, digits, '.', '_' or '-'");
             require(password.startsWith(BCRYPT_PREFIX) || password.length() >= 12,
                     "CUES_REPS: the password for " + name + " must be at least 12 characters or a {bcrypt} hash");
@@ -78,7 +75,7 @@ public record CuesProperties(
         return origin != null && allowedOrigins.contains(normalizeOrigin(origin));
     }
 
-    public static String normalizeOrigin(String origin) {
+    private static String normalizeOrigin(String origin) {
         String normalized = origin.strip().toLowerCase(Locale.ROOT);
         return normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
     }
@@ -90,9 +87,10 @@ public record CuesProperties(
     }
 
     /** The first support rep account. Add one sign-in per rep with {@code CUES_REPS}. */
-    public record Admin(@DefaultValue("admin") String username, String password) {
+    public record Admin(String username, String password) {
 
         public Admin {
+            require(!username.isBlank() && !username.contains(":"), "CUES_ADMIN_USER must not be blank or hold a ':'");
             require(password != null && password.length() >= 12,
                     "CUES_ADMIN_PASSWORD must be at least 12 characters");
         }

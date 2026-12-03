@@ -1,7 +1,7 @@
 build/
 .gradle/
-node_modules/
 .env
+.env.tmp
 .idea/
 *.iml
 .vscode/
