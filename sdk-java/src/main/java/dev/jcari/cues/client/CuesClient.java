@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -27,6 +29,7 @@ public final class CuesClient {
 
     private static final Pattern NAME_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,63}");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final int[] RETRY_SECONDS = {1, 5, 30};
 
     private final URI eventsUri;
     private final String serverKey;
@@ -53,14 +56,15 @@ public final class CuesClient {
         return tokens.sign(account, clock.instant().plus(ttl));
     }
 
-    /** Records a server-side event. The returned future fails if the Cues server rejects it. */
+    /** Records a server-side event that is not tied to a request. */
     public CompletableFuture<Void> record(String account, String name, Map<String, String> data) {
         return record(account, name, null, data);
     }
 
     /**
      * Records a server-side event tied to one of your request ids, so the support view can match it
-     * to the browser click that caused it.
+     * to the browser click that caused it. Sent again up to 3 times when the Cues server fails or
+     * does not answer. The returned future fails if it was never recorded.
      */
     public CompletableFuture<Void> record(String account, String name, String requestId, Map<String, String> data) {
         String body = eventBody(UUID.randomUUID().toString(), account, name, requestId, data);
@@ -70,12 +74,25 @@ public final class CuesClient {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
+        return send(request, 0);
+    }
+
+    /** The same id goes out every time, so the server stores the event once. */
+    private CompletableFuture<Void> send(HttpRequest request, int retries) {
         return http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                .thenAccept(response -> {
-                    if (response.statusCode() / 100 != 2) {
-                        throw new CuesException("Cues server answered " + response.statusCode());
+                .handle((response, noAnswer) -> {
+                    int status = noAnswer != null ? 0 : response.statusCode();
+                    if (status / 100 == 2) {
+                        return CompletableFuture.<Void>completedFuture(null);
                     }
-                });
+                    if (retries < RETRY_SECONDS.length && (status == 0 || status == 429 || status >= 500)) {
+                        return CompletableFuture.supplyAsync(() -> send(request, retries + 1),
+                                        CompletableFuture.delayedExecutor(RETRY_SECONDS[retries], TimeUnit.SECONDS))
+                                .thenCompose(Function.identity());
+                    }
+                    return CompletableFuture.<Void>failedFuture(noAnswer != null ? noAnswer : new CuesException("Cues server answered " + status));
+                })
+                .thenCompose(Function.identity());
     }
 
     static String eventBody(String id, String account, String name, String requestId, Map<String, String> data) {
