@@ -45,13 +45,13 @@ class SecurityConfig {
                 .addFilterBefore(new SignInLimit(clock), BasicAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
-                        // Another site must not make a signed-in rep's browser write to an access log.
-                        .requestMatchers(request -> "cross-site".equals(request.getHeader("Sec-Fetch-Site"))
-                                && request.getRequestURI().startsWith("/api/")).denyAll()
                         .requestMatchers("/v1/**", "/cues.js", "/healthz", "/error").permitAll()
                         .requestMatchers("/demo", "/demo/**").access((authentication, context) ->
                                 new AuthorizationDecision(properties.demo()))
-                        .requestMatchers("/", "/support/**", "/api/support/**").authenticated()
+                        .requestMatchers("/", "/support/**").authenticated()
+                        // Another site must not make a signed-in rep's browser write to an access log.
+                        .requestMatchers(request -> String.valueOf(request.getHeader("Sec-Fetch-Site")).endsWith("-site")).denyAll()
+                        .requestMatchers("/api/support/**").authenticated()
                         .anyRequest().denyAll())
                 .httpBasic(Customizer.withDefaults())
                 .headers(headers -> headers

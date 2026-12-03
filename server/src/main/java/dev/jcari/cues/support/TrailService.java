@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +106,19 @@ public class TrailService {
         }
     }
 
+    /**
+     * When each browser step happened, in the order the browser numbered them. A step delivered too late
+     * to trust its own time has the time it arrived, which must not put it after a later one.
+     */
+    private static Map<Long, Instant> times(List<Step> steps) {
+        Map<String, Instant> latest = new HashMap<>();
+        Map<Long, Instant> times = new HashMap<>();
+        steps.stream().filter(step -> step.visit() != null && step.visitN() != null).sorted(Comparator.comparing(Step::visitN))
+                .forEach(step -> times.put(step.seq(), latest.merge(step.visit(), step.occurredAt(),
+                        (before, own) -> own.isBefore(before) ? before : own)));
+        return times;
+    }
+
     /** Puts each gap right after the step it follows, in timeline order. */
     private List<Trail.Entry> merge(List<Step> steps, List<Gap> gaps) {
         Map<String, Gap> gapAfter = new LinkedHashMap<>();
@@ -116,6 +131,7 @@ public class TrailService {
             }
         }
         List<Trail.Entry> entries = new ArrayList<>(steps.size() + gaps.size());
+        Map<Long, Instant> times = times(steps);
         for (Step step : steps) {
             for (Gap gap : List.copyOf(leading)) {
                 if (gap.visit().equals(step.visit())) {
@@ -123,7 +139,7 @@ public class TrailService {
                     leading.remove(gap);
                 }
             }
-            entries.add(stepEntry(step));
+            entries.add(stepEntry(step, times.getOrDefault(step.seq(), step.occurredAt())));
             Gap after = step.visit() == null ? null : gapAfter.get(step.visit() + "#" + step.visitN());
             if (after != null && step.source() == Source.BROWSER) {
                 entries.add(gapEntry(after));
@@ -132,12 +148,12 @@ public class TrailService {
         return entries;
     }
 
-    private Trail.Entry stepEntry(Step step) {
+    private Trail.Entry stepEntry(Step step, Instant at) {
         boolean problem = step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 400);
         String label = step.kind() == Kind.VIEW ? names.page(step.name())
                 : step.kind() == Kind.EVENT && step.label() == null ? names.event(step.name()) : step.label();
         return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
-                label, step.status(), step.requestId(), detail(step.detail()), step.occurredAt(),
+                label, step.status(), step.requestId(), detail(step.detail()), at,
                 null, problem);
     }
 

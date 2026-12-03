@@ -112,7 +112,7 @@ Compute the `integrity` value from the script your server serves, and update it 
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
-A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Your own site means the same domain, such as `app.example.com` and `api.example.com`; list any other API in `data-hosts`. If the API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. The first such request counts, and after a 401 also the next one. So do not send another POST to your own site, such as a log or a token refresh, between the click and its request.
+A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Your own site means the same domain, such as `app.example.com` and `api.example.com` (the last two parts of the name are compared); list any other API in `data-hosts`. If the API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. The first such request counts, and after a 401 also the next one. So do not send another POST to your own site, such as a log or a token refresh, between the click and its request.
 
 ### Script options
 
@@ -159,7 +159,7 @@ Cues reports what was recorded and never guesses.
 - Everything under one name is one attempt until 30 quiet minutes pass.
 - An answer belongs to the latest click with the same label that has none, or to no click.
 - A save completes an attempt only when it carries the id of a request the browser saw answered. Any other save is shown as "not tied to a click".
-- Every failure, a 4xx or 5xx error or no answer, is named in the title, even when the attempt was saved.
+- The title names the worst failure, a 4xx or 5xx error or no answer, even when the attempt was saved. The attempt lists every one.
 - "Not recorded" means exactly that. Steps can be lost, so it is not proof that something did not happen.
 
 ## How the safeguards work

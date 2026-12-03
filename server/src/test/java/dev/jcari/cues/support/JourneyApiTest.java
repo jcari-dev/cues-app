@@ -58,6 +58,22 @@ class JourneyApiTest extends IntegrationTest {
     }
 
     @Test
+    void stepsDeliveredLateKeepTheirOrder() throws Exception {
+        long now = System.currentTimeMillis();
+        String step = "{\"n\":%d,\"id\":\"late%dx\",\"t\":%d,\"kind\":\"%s\",\"name\":\"pay\",\"label\":\"Pay\"%s}";
+        mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
+                .content(batch("journey-3", "visit-journey-3",
+                        step.formatted(1, 1, now - 310_000, "click", ""),
+                        step.formatted(2, 2, now - 309_000, "response", ",\"status\":200"),
+                        step.formatted(3, 3, now - 280_000, "click", ""),
+                        step.formatted(4, 4, now - 279_000, "response", ",\"status\":500"))))
+                .andExpect(status().is2xxSuccessful());
+
+        mvc.perform(get("/api/support/accounts/journey-3/trail").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(jsonPath("$.summary.title").value("Pay: failed at “Pay”."));
+    }
+
+    @Test
     void serverEventsReadInPlainWords() throws Exception {
         String account = "journey-2";
         mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)

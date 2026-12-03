@@ -71,7 +71,7 @@ class SupportApiTest extends IntegrationTest {
 
     @Test
     void anotherSiteCannotMakeARepsBrowserReadOrWriteATrail() throws Exception {
-        mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/record").header("Sec-Fetch-Site", "cross-site").with(httpBasic(REP, REP_PASSWORD)))
+        mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/record").header("Sec-Fetch-Site", "same-site").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(status().isForbidden());
     }
 

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -71,7 +72,7 @@ class JourneyMatcherTest {
         assertEquals("ok", only().tone());
         assertEquals(List.of("Clicked “Cancel subscription”", "Changed “Why are you leaving?”", "Clicked “Confirm”", "Saved by the server"),
                 only().beats().stream().map(JourneyAttempt.Beat::says).toList());
-        assertEquals(List.of(2L, 3L, 4L, 5L, 6L), only().seqs());
+        assertEquals(List.of(2L, 3L, 4L, 6L, 5L), only().seqs());
         assertEquals("Clicked “Confirm” on Nov 20 at 7:54:09 PM: the server accepted it (request req_1). "
                 + "Saved by the server on Nov 20 at 7:54:10 PM (request req_1).", summary().detail());
     }
@@ -198,7 +199,8 @@ class JourneyMatcherTest {
         answer("Confirm", 0, null, 10);
         saved("req_1", 8);
 
-        assertVerdict("failed", "failed at “Confirm”");
+        assertVerdict("failed", "failed at “Confirm”, and a save not tied to a click was recorded");
+        assertEquals("unclear", only().tone());
         assertTrue(summary().detail().contains("Saved by the server, not tied to a click on"), summary().detail());
     }
 
@@ -209,6 +211,27 @@ class JourneyMatcherTest {
         answer("Confirm", 500, "req_1", 2);
 
         assertVerdict("completed", "completed, with a failure at “Confirm”");
+    }
+
+    @Test
+    void aSaveMuchLaterStillBelongsToItsRequest() {
+        click("Confirm", 0);
+        answer("Confirm", 202, "req_1", 1);
+        saved("req_1", 60 * 60);
+
+        assertVerdict("completed", "completed");
+    }
+
+    @Test
+    void aRenewedSessionIsNotAFailure() {
+        click("Confirm", 0);
+        answer("Confirm", 401, "req_1", 1);
+        answer("Confirm", 200, "req_2", 2);
+        saved("req_2", 2);
+
+        assertVerdict("completed", "completed");
+        assertEquals("Clicked “Confirm”", only().beats().get(1).says());
+        assertEquals("the session had expired, so it was sent again", only().beats().getFirst().note());
     }
 
     @Test
@@ -260,7 +283,7 @@ class JourneyMatcherTest {
     void noRandomTrailBreaksTheRules() {
         Random random = new Random(7);
         String[] labels = {"Confirm", "Close", null};
-        int[] statuses = {0, 200, 204, 302, 404, 409, 500, 503};
+        int[] statuses = {0, 200, 204, 302, 401, 404, 409, 500, 503};
         for (int round = 0; round < 20_000; round++) {
             entries.clear();
             long at = 0;
@@ -279,16 +302,20 @@ class JourneyMatcherTest {
             for (JourneyAttempt attempt : attempts) {
                 List<Trail.Entry> own = entries.stream().filter(entry -> attempt.seqs().contains(entry.seq())).toList();
                 List<Integer> failed = own.stream().map(Trail.Entry::status)
-                        .filter(status -> status != null && (status == 0 || status >= 400)).toList();
+                        .filter(status -> status != null && status != 401 && (status == 0 || status >= 400)).toList();
+                long refused = own.stream().filter(entry -> Objects.equals(entry.status(), 401)).count();
                 boolean saves = own.stream().anyMatch(entry -> "event".equals(entry.kind()));
                 boolean tied = own.stream().anyMatch(event -> "event".equals(event.kind()) && event.requestId() != null
                         && own.stream().anyMatch(other -> "response".equals(other.kind()) && event.requestId().equals(other.requestId())));
-                assertEquals(!failed.isEmpty(), attempt.title().contains("fail"), "a failure is named: " + attempt.title() + trail);
+                assertTrue(failed.isEmpty() || attempt.title().contains("fail"), "a failure is named: " + attempt.title() + trail);
+                assertTrue(!failed.isEmpty() || refused > 0 || !attempt.title().contains("fail"), "no failure is invented: " + trail);
+                assertTrue(!saves || attempt.title().contains("save") || "completed".equals(attempt.outcome()), "a save is named: " + attempt.title() + trail);
                 assertTrue(!"completed".equals(attempt.outcome()) || tied, "completed needs a save of an answered request: " + trail);
                 assertEquals("completed".equals(attempt.outcome()), "ok".equals(attempt.tone()), trail);
                 assertTrue(!"fail".equals(attempt.tone()) || failed.stream().anyMatch(status -> status == 0 || status >= 500), trail);
                 assertTrue(!attempt.title().contains("no save was recorded") || !saves, "a save is never denied: " + trail);
-                assertEquals(failed.size(), attempt.beats().stream().filter(beat -> "failed".equals(beat.state())).count(), trail);
+                long shown = attempt.beats().stream().filter(beat -> "failed".equals(beat.state())).count();
+                assertTrue(shown >= failed.size() && shown <= failed.size() + refused, trail);
             }
             if (!attempts.isEmpty()) {
                 assertEquals(IntStream.rangeClosed(1, entries.size()).mapToObj(Long::valueOf).toList(),

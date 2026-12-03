@@ -17,8 +17,9 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>everything under one {@code data-cues} name is one attempt until 30 quiet minutes pass;</li>
  *   <li>an answer belongs to the latest click with the same label that has none, or to no click;</li>
- *   <li>a save completes an attempt only when it carries the id of a request the browser saw answered;</li>
- *   <li>a failure is always named in the title, even when the attempt was saved.</li>
+ *   <li>a save completes an attempt only when it carries the id of a request the browser saw answered,
+ *   however much later it comes;</li>
+ *   <li>the title names the worst failure, even when the attempt was saved, and any save that fits no click.</li>
  * </ul>
  */
 final class JourneyMatcher {
@@ -33,19 +34,36 @@ final class JourneyMatcher {
                 .map(Trail.Entry::name).collect(Collectors.toSet());
         Map<String, Attempt> open = new HashMap<>();
         List<Attempt> attempts = new ArrayList<>();
-        entries.stream().filter(entry -> isPart(entry) && tags.contains(entry.name()))
+        Map<String, Attempt> answered = new HashMap<>();
+        Set<String> requests = entries.stream().filter(entry -> "response".equals(entry.kind())).map(JourneyMatcher::request).collect(Collectors.toSet());
+        entries.stream().filter(entry -> isPart(entry) && tags.contains(entry.name()) && !isTied(entry, requests))
                 .sorted(Comparator.comparing(Trail.Entry::at)).forEach(entry -> {
                     Attempt attempt = open.get(entry.name());
-                    if (attempt == null || Duration.between(attempt.lastAt(), entry.at()).compareTo(QUIET) > 0) {
+                    if (attempt == null || Duration.between(attempt.lastAt, entry.at()).compareTo(QUIET) > 0) {
                         attempt = new Attempt(entry.name());
                         open.put(entry.name(), attempt);
                         attempts.add(attempt);
                     }
+                    attempt.lastAt = entry.at();
                     attempt.add(entry);
+                    if ("response".equals(entry.kind())) {
+                        answered.put(request(entry), attempt);
+                    }
                 });
+        entries.stream().filter(entry -> isTied(entry, requests)).sorted(Comparator.comparing(Trail.Entry::at))
+                .forEach(entry -> answered.get(request(entry)).add(entry));
         List<Trail.Entry> gaps = entries.stream().filter(entry -> "gap".equals(entry.kind())).toList();
         return attempts.stream().map(attempt -> attempt.toResult(gaps, now))
                 .sorted(Comparator.comparing(JourneyAttempt::endedAt)).toList();
+    }
+
+    private static String request(Trail.Entry entry) {
+        return entry.name() + " " + entry.requestId();
+    }
+
+    /** Whether this is the save of a request the browser saw answered. */
+    private static boolean isTied(Trail.Entry entry, Set<String> requests) {
+        return "event".equals(entry.kind()) && entry.requestId() != null && requests.contains(request(entry));
     }
 
     private static boolean isPart(Trail.Entry entry) {
@@ -60,6 +78,8 @@ final class JourneyMatcher {
 
         final Trail.Entry step;
         Trail.Entry answer;
+        /** The request was sent again after its session expired, so its 401 is not the outcome. */
+        boolean renewed;
 
         Row(Trail.Entry step) {
             this.step = step;
@@ -70,11 +90,11 @@ final class JourneyMatcher {
         }
 
         boolean failed() {
-            return answer != null && (answer.status() == 0 || answer.status() >= 400);
+            return answer != null && !renewed && (answer.status() == 0 || answer.status() >= 400);
         }
 
         boolean accepted() {
-            return answer != null && !failed();
+            return answer != null && !renewed && !failed();
         }
 
         /** A server fault says more than a lost answer, and that more than a refusal, which can be the customer's input. */
@@ -95,6 +115,7 @@ final class JourneyMatcher {
 
         String note() {
             return answer == null ? null
+                    : renewed ? "the session had expired, so it was sent again"
                     : answer.status() == 0 ? "no answer reached the browser"
                     : answer.status() >= 500 ? "the server failed with error " + answer.status()
                     : answer.status() >= 400 ? "the server refused it with error " + answer.status()
@@ -113,14 +134,11 @@ final class JourneyMatcher {
         private final String tag;
         private final List<Trail.Entry> entries = new ArrayList<>();
         private final List<Row> rows = new ArrayList<>();
-
+        private Instant lastAt;
         Attempt(String tag) {
             this.tag = tag;
         }
 
-        Instant lastAt() {
-            return entries.getLast().at();
-        }
 
         void add(Trail.Entry entry) {
             entries.add(entry);
@@ -128,15 +146,21 @@ final class JourneyMatcher {
                 rows.add(new Row(entry));
                 return;
             }
-            rows.reversed().stream()
-                    .filter(row -> row.is("click") && row.answer == null && Objects.equals(row.step.label(), entry.label()))
-                    .findFirst().orElseGet(() -> {
-                        rows.add(new Row(entry));
-                        return rows.getLast();
-                    }).answer = entry;
+            Row row = rows.reversed().stream().filter(click -> click.is("click") && !click.renewed
+                    && (click.answer == null || click.answer.status() == 401)
+                    && Objects.equals(click.step.label(), entry.label())).findFirst().orElse(null);
+            if (row == null || row.answer != null) {
+                if (row != null) {
+                    row.renewed = true;
+                }
+                row = new Row(row == null ? entry : row.step);
+                rows.add(row);
+            }
+            row.answer = entry;
         }
 
         JourneyAttempt toResult(List<Trail.Entry> gaps, Instant now) {
+            rows.sort(Comparator.comparing(row -> row.step.at()));
             List<Row> saves = rows.stream().filter(row -> row.is("event")).toList();
             List<Row> saved = rows.stream().filter(row -> row.answer != null && row.answer.requestId() != null
                     && saves.stream().anyMatch(save -> row.answer.requestId().equals(save.step.requestId()))).toList();
@@ -152,7 +176,8 @@ final class JourneyMatcher {
             String outcome;
             if (!open.isEmpty()) {
                 outcome = "failed";
-                says = (saved.isEmpty() ? "" : "saved, then ") + "failed at " + worst(open).quoted();
+                says = (saved.isEmpty() ? "" : "saved, then ") + "failed at " + worst(open).quoted()
+                        + (saves.isEmpty() || !saved.isEmpty() ? "" : ", and a save not tied to a click was recorded");
             } else if (!saved.isEmpty()) {
                 outcome = again ? "not-saved" : "completed";
                 says = (again ? "saved, then accepted again with no save of that" : "completed")
@@ -161,23 +186,23 @@ final class JourneyMatcher {
                 outcome = "not-saved";
                 says = (failures.isEmpty() ? "" : "failed at " + worst(failures).quoted() + ", then ")
                         + (saves.isEmpty() ? "accepted, but no save was recorded" : "saved by the server, but not tied to a click");
-            } else if (Duration.between(lastAt(), now).compareTo(QUIET) <= 0) {
+            } else if (Duration.between(lastAt, now).compareTo(QUIET) <= 0) {
                 outcome = "in-progress";
                 says = "in progress";
             } else {
                 outcome = "abandoned";
                 says = "stopped after " + rows.getLast().quoted();
             }
-            String tone = "completed".equals(outcome) ? "ok" : !open.isEmpty() && worst(open).severity() > 0 ? "fail" : "unclear";
+            String tone = "completed".equals(outcome) ? "ok" : !open.isEmpty() && worst(open).severity() > 0 && (saves.isEmpty() || !saved.isEmpty()) ? "fail" : "unclear";
             List<JourneyAttempt.Beat> beats = new ArrayList<>(rows.stream().map(row -> row.toBeat(saved.stream()
                     .anyMatch(tied -> tied.answer.requestId().equals(row.step.requestId())))).toList());
             if (saves.isEmpty()) {
                 beats.add(new JourneyAttempt.Beat("Saved by the server", "todo", true, null, null, null));
             }
-            int missing = gaps.stream().filter(gap -> !gap.at().isBefore(entries.getFirst().at()) && !gap.at().isAfter(lastAt()))
+            int missing = gaps.stream().filter(gap -> !gap.at().isBefore(entries.getFirst().at()) && !gap.at().isAfter(lastAt))
                     .mapToInt(Trail.Entry::missing).sum();
             return new JourneyAttempt(tag, Names.title(tag), outcome, Names.title(tag) + ": " + says + ".", tone,
-                    entries.getFirst().at(), lastAt(), missing, entries.stream().map(Trail.Entry::seq).toList(), beats);
+                    entries.getFirst().at(), lastAt, missing, entries.stream().map(Trail.Entry::seq).toList(), beats);
         }
 
         /** The worst failure, the latest of equals. */

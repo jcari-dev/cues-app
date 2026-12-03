@@ -212,7 +212,7 @@ test('leaving the page sends everything by beacon', async () => {
   recorder.flush(true);
 
   assert.deepEqual(beacons.map((b) => b.steps.length), [50, 50, 20]);
-  assert.equal(recorder.pending(), 0);
+  assert.equal(recorder.pending(), 120);
 });
 
 test('step ids are unique', () => {

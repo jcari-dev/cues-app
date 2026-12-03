@@ -76,9 +76,9 @@
       if (timer !== null) { clearTimer(timer); timer = null; }
       if (stopped || !token || !queue.length) return;
       if (useBeacon) {
-        while (queue.length && transport.beacon(endpoint, body(queue.slice(0, MAX_BATCH)))) {
-          queue.splice(0, MAX_BATCH);
-        }
+        // A beacon's answer is unknown, so the steps stay queued. The server ignores those it already has.
+        for (var i = 0; i < queue.length; i += MAX_BATCH) transport.beacon(endpoint, body(queue.slice(i, i + MAX_BATCH)));
+        schedule(wait || FLUSH_MS);
         return;
       }
       if (sending) return;
@@ -219,6 +219,7 @@
 
     var lastAction = null;
     function action(tag, label, kind) {
+      tag = String(tag || '');
       if (!TAG.test(tag)) {
         log('Ignored tag "' + tag + '": use lowercase letters, digits, ".", "_" or "-".');
         return;
@@ -282,13 +283,14 @@
       };
       xhr.send = function () {
         var request = this;
-        var click = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
+        var sent = request.cuesRequest;
+        var click = sent && takeAction(sent.url, sent);
         if (click) {
           // Once per send, so a reused request never answers for an earlier click.
           var aborted = false;
           request.addEventListener('abort', function () { aborted = true; }, { once: true });
           request.addEventListener('loadend', function () {
-            if (!aborted) answered(click, request.status, request.getResponseHeader('x-request-id'));
+            if (!aborted && sent === request.cuesRequest) answered(click, request.status, request.getResponseHeader('x-request-id'));
           }, { once: true });
         }
         return send.apply(request, arguments);

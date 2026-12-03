@@ -89,7 +89,7 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
             facts.add((told.isEmpty() ? "" : "Last: ") + last.says() + " " + when(last.at(), zone)
                     + ("abandoned".equals(latest.outcome()) ? ", then nothing more. No save was recorded." : "."));
         }
-        // Other attempts are named too, so the latest never hides an earlier failure.
+        // Other attempts are named too.
         attempts.reversed().stream().skip(1).limit(MAX_FACTS)
                 .forEach(other -> facts.add("Before that, " + when(other.endedAt(), zone) + ", " + other.title()));
         return new Verdict(latest.tone(), latest.title(), String.join(" ", facts));
