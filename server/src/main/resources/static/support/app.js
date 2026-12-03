@@ -3,7 +3,7 @@
 (function () {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const els = Object.fromEntries([
-    'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
+    'lookup', 'account', 'from', 'to', 'submit', 'dates', 'error', 'empty', 'result', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
     'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast',
     'hold', 'hold-text'
@@ -270,10 +270,9 @@
     state.trail = trail;
     els.empty.hidden = true;
     els.result.hidden = false;
-    els['crumb-account'].textContent = trail.account;
     els['title-account'].textContent = `Account ${trail.account}`;
     const lastDay = new Date(new Date(trail.to).getTime() - 1);
-    els.range.textContent = `${shortDay.format(new Date(trail.from))} – ${shortDay.format(lastDay)}`;
+    els.range.textContent = `${shortDay.format(new Date(trail.from))} – ${shortDay.format(lastDay)} · ${zone}`;
 
     els.verdict.dataset.tone = trail.summary.tone;
     els['verdict-icon'].textContent = ICONS[trail.summary.tone];
@@ -348,13 +347,12 @@
     toast.timer = setTimeout(() => { els.toast.hidden = true; }, 1800);
   }
 
-  els.zone.textContent = zone;
-
   els.lookup.addEventListener('submit', (event) => {
     event.preventDefault();
     state.account = els.account.value.trim();
     state.from = els.from.value;
     state.to = els.to.value;
+    els.dates.open = false;
     syncUrl();
     load();
   });

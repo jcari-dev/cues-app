@@ -15,31 +15,22 @@
         <span class="mark" aria-hidden="true"></span>
         <span class="brand-name">Cues</span>
       </a>
-      <span class="divider" aria-hidden="true"></span>
-      <span class="product">Support page</span>
+      <form id="lookup" class="finder" role="search" autocomplete="off">
+        <input id="account" name="account" type="text" required maxlength="64" placeholder="Account ID" aria-label="Account ID">
+        <button id="submit" class="button button-primary" type="submit">Open</button>
+        <details id="dates" class="dates">
+          <summary class="button">Dates</summary>
+          <div class="dates-menu">
+            <label class="field"><span class="field-label">From</span><input id="from" name="from" type="date"></label>
+            <label class="field"><span class="field-label">To</span><input id="to" name="to" type="date"></label>
+            <p class="hint">Without dates, the last 30 days.</p>
+          </div>
+        </details>
+      </form>
     </div>
   </header>
 
   <main class="shell">
-    <section class="toolbar" aria-label="Find a trail">
-      <form id="lookup" class="lookup" autocomplete="off">
-        <label class="field field-account">
-          <span class="field-label">Account ID</span>
-          <input id="account" name="account" type="text" required maxlength="64" placeholder="Enter an account ID">
-        </label>
-        <label class="field">
-          <span class="field-label">From</span>
-          <input id="from" name="from" type="date">
-        </label>
-        <label class="field">
-          <span class="field-label">To</span>
-          <input id="to" name="to" type="date">
-        </label>
-        <button id="submit" class="button button-primary" type="submit">Open trail</button>
-      </form>
-      <p class="hint">Defaults to the last 30 days. Times are in <span id="zone"></span>.</p>
-    </section>
-
     <p id="error" class="alert" role="alert" hidden></p>
 
     <section id="empty" class="placeholder">
@@ -52,7 +43,6 @@
     <div id="result" hidden>
       <div class="page-head">
         <div>
-          <p class="crumbs">Trails <span aria-hidden="true">/</span> <span id="crumb-account"></span></p>
           <h1 id="title-account"></h1>
           <p id="range" class="meta"></p>
         </div>

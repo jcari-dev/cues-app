@@ -43,6 +43,11 @@
   page.querySelector('.brand').href = 'console.html';
   page.querySelector('#setup').href = `${home}setup.html`;
   page.querySelector('#setup').target = '_top';
+  if (window.top !== window) { // The demo opens the accounts.
+    for (const noise of ['#lookup', '.filters']) page.querySelector(noise).style.display = 'none';
+    page.querySelector('#empty p').textContent = 'The customer’s trail opens here.';
+    page.querySelector('#setup').parentElement.remove();
+  }
   const style = document.createElement('link');
   style.rel = 'stylesheet';
   style.href = `${home}app.css`;
