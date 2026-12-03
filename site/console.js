@@ -1,6 +1,6 @@
 'use strict';
 
-// Shows the real support page, unchanged, with answers recorded from a real server (record.mjs).
+// Shows the real support page with answers recorded from a real server (record.mjs).
 (async function () {
   const home = '../server/src/main/resources/static/support/';
   const { recorded } = window;
