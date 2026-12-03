@@ -38,7 +38,7 @@ class SupportApiTest extends IntegrationTest {
 
     @Test
     void guessingPasswordsIsCutOffForThatAddressOnly() throws Exception {
-        String path = "/api/support/recent";
+        String path = "/api/support/accounts/" + ACCOUNT + "/trail";
         for (int i = 0; i < 20; i++) {
             mvc.perform(get(path).with(from("203.0.113.9")).with(httpBasic(REP, "wrong-password"))).andExpect(status().isUnauthorized());
         }
@@ -48,7 +48,7 @@ class SupportApiTest extends IntegrationTest {
 
     @Test
     void signingInStartsNoSession() throws Exception {
-        assertNull(mvc.perform(get("/api/support/recent").with(httpBasic(REP, REP_PASSWORD))).andReturn().getRequest().getSession(false));
+        assertNull(mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").with(httpBasic(REP, REP_PASSWORD))).andReturn().getRequest().getSession(false));
     }
 
     private static RequestPostProcessor from(String address) {
@@ -73,49 +73,6 @@ class SupportApiTest extends IntegrationTest {
     void anotherSiteCannotMakeARepsBrowserReadOrWriteATrail() throws Exception {
         mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/record").header("Sec-Fetch-Site", "same-site").with(httpBasic(REP, REP_PASSWORD)))
                 .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void alertsGroupFailuresAcrossAccounts() throws Exception {
-        for (String account : new String[] {"alerts-1", "alerts-2"}) {
-            mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
-                    .content(batch(account, "visit-" + account,
-                            click(1, "alert-pay", "Pay now"),
-                            response(2, "alert-pay", "Pay now", 503, "req_pay"),
-                            click(3, "alert-save", "Save card"),
-                            response(4, "alert-save", "Save card", 0, "req_save"),
-                            click(5, "alert-refused", "Apply code"),
-                            response(6, "alert-refused", "Apply code", 422, "req_code"))));
-        }
-
-        mvc.perform(get("/api/support/alerts")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/support/alerts").with(httpBasic(REP, REP_PASSWORD)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].title").value("“Alert pay” failed for 2 customers"))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].detail").value("The server failed. Latest error: 503."))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-pay')].example").value("alerts-2"))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].title").value("“Alert save” got no answer for 2 customers"))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].detail").value("The browser got no reply."))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-save')].tone").value("warn"))
-                .andExpect(jsonPath("$.alerts[?(@.tag == 'alert-refused')]").isEmpty());
-    }
-
-    @Test
-    void recentListsTheAccountsThisRepOpenedLatestFirst() throws Exception {
-        mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
-                .content(batch("recent-c", "visit-recent-c", view(1, "/account"))));
-        mvc.perform(get("/api/support/accounts/recent-c/trail").with(httpBasic(SECOND_REP, SECOND_REP_PASSWORD)));
-        for (String account : new String[] {"recent-a", "recent-b"}) {
-            mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
-                    .content(batch(account, "visit-" + account, view(1, "/account"))));
-            mvc.perform(get("/api/support/accounts/" + account + "/trail").with(httpBasic(REP, REP_PASSWORD)));
-        }
-
-        mvc.perform(get("/api/support/recent").with(httpBasic(REP, REP_PASSWORD)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accounts[0].account").value("recent-b"))
-                .andExpect(jsonPath("$.accounts[1].account").value("recent-a"))
-                .andExpect(jsonPath("$.accounts[?(@.account == 'recent-c')]").isEmpty());
     }
 
     @Test

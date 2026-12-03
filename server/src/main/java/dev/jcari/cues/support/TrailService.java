@@ -4,7 +4,6 @@ import dev.jcari.cues.client.CuesToken;
 import dev.jcari.cues.ingest.Sanitizer;
 import dev.jcari.cues.ledger.ChainCheck;
 import dev.jcari.cues.ledger.Kind;
-import dev.jcari.cues.ledger.Opened;
 import dev.jcari.cues.ledger.LedgerService;
 import dev.jcari.cues.ledger.NewStep;
 import dev.jcari.cues.ledger.Source;
@@ -32,15 +31,12 @@ public class TrailService {
     static final Duration ACCESS_LOG_INTERVAL = Duration.ofMinutes(10);
     static final String VIEWED = "Viewed this trail";
     static final String DOWNLOADED = "Downloaded the record";
-    static final int MAX_RECENT = 8;
 
     private final LedgerService ledger;
-    private final Names names;
     private final Clock clock;
 
-    TrailService(LedgerService ledger, Names names, Clock clock) {
+    TrailService(LedgerService ledger, Clock clock) {
         this.ledger = ledger;
-        this.names = names;
         this.clock = clock;
     }
 
@@ -77,11 +73,6 @@ public class TrailService {
             throw new ApiException(HttpStatus.NOT_FOUND, "No trail is recorded for this account.");
         }
         ledger.hold(account, held, accessStep(rep, held ? "Put this trail on hold" : "Released the hold"), clock.instant());
-    }
-
-    /** The accounts this rep opened lately, from the access log, latest first. */
-    public List<Opened> recent(String rep) {
-        return ledger.openedBy(Sanitizer.label(rep), MAX_RECENT);
     }
 
     private void logAccess(String account, String rep) {
@@ -148,12 +139,10 @@ public class TrailService {
         return entries;
     }
 
-    private Trail.Entry stepEntry(Step step, Instant at) {
+    private static Trail.Entry stepEntry(Step step, Instant at) {
         boolean problem = step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 400);
-        String label = step.kind() == Kind.VIEW ? names.page(step.name())
-                : step.kind() == Kind.EVENT && step.label() == null ? names.event(step.name()) : step.label();
         return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
-                label, step.status(), step.requestId(), detail(step.detail()), at,
+                step.label(), step.status(), step.requestId(), detail(step.detail()), at,
                 null, problem);
     }
 

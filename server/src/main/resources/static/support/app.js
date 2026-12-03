@@ -5,8 +5,8 @@
   const els = Object.fromEntries([
     'lookup', 'account', 'from', 'to', 'submit', 'zone', 'error', 'empty', 'result', 'crumb-account', 'title-account',
     'range', 'chain-pill', 'verdict', 'verdict-icon', 'verdict-title', 'verdict-detail', 'facts', 'search', 'problems',
-    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast', 'attention', 'alert-list',
-    'no-alerts', 'recent', 'recent-list', 'hold', 'hold-text'
+    'all', 'count', 'timeline', 'chain', 'chain-checked', 'ticket', 'copy', 'record', 'toast',
+    'hold', 'hold-text'
   ].map((id) => [id, document.getElementById(id)]));
 
   const state = { account: '', from: '', to: '', q: '', problems: false, all: false, trail: null };
@@ -15,7 +15,6 @@
   const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-  const whenFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   function el(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -61,10 +60,7 @@
   function describe(entry) {
     switch (entry.kind) {
       case 'view':
-        return {
-          main: ['Opened ', el('b', null, highlighted(entry.label || entry.name))],
-          sub: entry.label ? [el('code', null, highlighted(entry.name))] : null
-        };
+        return { main: ['Opened ', el('b', null, highlighted(entry.name))] };
       case 'click':
         return {
           main: ['Clicked ', el('b', null, highlighted(entry.label || 'a button'))],
@@ -92,10 +88,9 @@
       case 'event': {
         const detail = Object.entries(entry.detail || {}).map(([k, v]) => `${k}: ${v}`);
         if (entry.requestId) detail.unshift(`Request ${entry.requestId}`);
-        if (entry.label) detail.unshift(entry.name);
         return {
           tone: 'ok',
-          main: entry.label ? [el('b', null, highlighted(entry.label))] : ['Server recorded ', el('b', null, highlighted(entry.name))],
+          main: ['Server recorded ', el('b', null, highlighted(entry.name))],
           sub: detail.length ? [detail.join(' · ')] : null
         };
       }
@@ -227,7 +222,7 @@
 
   function browseLine(segment) {
     const crumbs = segment.items.map((entry) => el('span', { class: 'crumb' },
-      entry.label || entry.name, entry.label ? el('code', { class: 'crumb-path' }, entry.name) : null, el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at)))));
+      entry.name, el('time', { dateTime: entry.at }, timeFormat.format(new Date(entry.at)))));
     return el('li', { class: 'browse' },
       el('span', { class: 'browse-label' }, 'Browsing'),
       crumbs.flatMap((crumb, i) => (i ? [el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '→'), crumb] : [crumb])));
@@ -276,8 +271,6 @@
   function render(trail) {
     state.trail = trail;
     els.empty.hidden = true;
-    els.attention.hidden = true;
-    els.recent.hidden = true;
     els.result.hidden = false;
     els['crumb-account'].textContent = trail.account;
     els['title-account'].textContent = `Account ${trail.account}`;
@@ -339,40 +332,6 @@
         els.submit.disabled = false;
         els.timeline.setAttribute('aria-busy', 'false');
       }
-    }
-  }
-
-  /** Shows failing actions across accounts on the start screen. A failure here never blocks a lookup. */
-  async function loadAlerts() {
-    try {
-      const response = await fetch('/api/support/alerts', { headers: { Accept: 'application/json' } });
-      if (!response.ok) return;
-      const { alerts } = await response.json();
-      els['alert-list'].replaceChildren(...alerts.map((alert) => el('li', null,
-        el('a', { class: 'attention-item', href: `?account=${encodeURIComponent(alert.example)}`, 'data-tone': alert.tone },
-          el('b', null, alert.title),
-          el('span', null, alert.detail),
-          el('span', { class: 'meta' }, `Latest ${whenFormat.format(new Date(alert.lastAt))}. Open account ${alert.example}`)))));
-      els['no-alerts'].hidden = alerts.length > 0;
-      els.attention.hidden = !els.result.hidden;
-    } catch {
-      // The start screen still works without alerts.
-    }
-  }
-
-  /** Lists the accounts this rep opened lately, so they can get back to a customer quickly. */
-  async function loadRecent() {
-    try {
-      const response = await fetch('/api/support/recent', { headers: { Accept: 'application/json' } });
-      if (!response.ok) return;
-      const { accounts } = await response.json();
-      els['recent-list'].replaceChildren(...accounts.map((opened) => el('li', null,
-        el('a', { class: 'recent-item', href: `?account=${encodeURIComponent(opened.account)}` },
-          el('b', null, opened.account),
-          el('span', { class: 'meta' }, `Opened ${whenFormat.format(new Date(opened.at))}`)))));
-      els.recent.hidden = !accounts.length || !els.result.hidden;
-    } catch {
-      // The start screen still works without the list.
     }
   }
 
@@ -453,8 +412,5 @@
     els.from.value = state.from = initial.get('from') || '';
     els.to.value = state.to = initial.get('to') || '';
     load();
-  } else {
-    loadAlerts();
-    loadRecent();
   }
 })();

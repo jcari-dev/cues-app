@@ -65,7 +65,7 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         if (!events.isEmpty()) {
             Trail.Entry latest = events.getLast();
             return new Verdict("unclear", "No clicks were recorded in this period, only server records.",
-                    "Latest: " + (latest.label() != null ? latest.label() : Names.title(latest.name())) + " " + when(latest.at(), zone) + ".");
+                    "Latest: " + title(latest.name()) + " " + when(latest.at(), zone) + ".");
         }
         return steps.isEmpty()
                 ? new Verdict("unclear", "No steps were recorded in this period.",
@@ -94,10 +94,16 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
                 .forEach(other -> facts.add("Before that, " + when(other.endedAt(), zone) + ", " + other.title()));
         List<JourneyAttempt> unnamed = attempts.subList(0, Math.max(0, attempts.size() - 1 - MAX_FACTS));
         if (!unnamed.isEmpty()) {
-            facts.add(plural(unnamed.size(), "earlier attempt is", "earlier attempts are") + " in the timeline, "
-                    + unnamed.stream().filter(attempt -> "failed".equals(attempt.outcome())).count() + " of them failed.");
+            facts.add(plural(unnamed.size(), "earlier attempt is", "earlier attempts are") + " in the timeline; "
+                    + unnamed.stream().filter(attempt -> "failed".equals(attempt.outcome())).count() + " failed.");
         }
         return new Verdict(latest.tone(), latest.title(), String.join(" ", facts));
+    }
+
+    /** {@code cancel-subscription} as a title: "Cancel subscription". */
+    static String title(String tag) {
+        String words = tag.replaceAll("[-_.]+", " ").strip();
+        return words.substring(0, 1).toUpperCase(Locale.ROOT) + words.substring(1);
     }
 
     private static String when(Instant instant, ZoneId zone) {

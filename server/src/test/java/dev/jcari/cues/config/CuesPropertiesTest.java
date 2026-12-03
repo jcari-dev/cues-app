@@ -15,7 +15,7 @@ class CuesPropertiesTest {
     private static final String KEY = "test-server-key-test-server-key";
 
     private static CuesProperties withReps(String... reps) {
-        return new CuesProperties(SECRET, KEY, List.of(" https://App.Example.com/ "), 90, false,
+        return new CuesProperties(SECRET, KEY, List.of(" https://App.Example.com/ "), 90,
                 new CuesProperties.Admin("admin", "admin-password-123"), List.of(reps));
     }
 

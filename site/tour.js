@@ -6,7 +6,7 @@
 // earlier step and waits for Next. A click anywhere else ends it.
 // Links with an account in the address (console.html?account=demo-4812) skip the tour.
 (function () {
-  if (location.search) return;
+  if (location.search || window.top !== window) return;
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const cursor = document.createElement('div');

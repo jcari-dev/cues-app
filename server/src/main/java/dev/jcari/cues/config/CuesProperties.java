@@ -22,7 +22,6 @@ public record CuesProperties(
         String serverKey,
         @DefaultValue List<String> allowedOrigins,
         @DefaultValue("90") int retentionDays,
-        @DefaultValue("false") boolean demo,
         @DefaultValue Admin admin,
         @DefaultValue List<String> reps) {
 

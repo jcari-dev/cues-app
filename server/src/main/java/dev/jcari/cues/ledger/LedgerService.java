@@ -148,16 +148,6 @@ public class LedgerService {
     }
 
     @Transactional(readOnly = true)
-    public List<FailureGroup> failures(Instant since, int limit) {
-        return repository.failures(since, limit);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Opened> openedBy(String rep, int limit) {
-        return repository.openedBy(rep, limit);
-    }
-
-    @Transactional(readOnly = true)
     public boolean hasAccount(String account) {
         return repository.head(account).isPresent();
     }

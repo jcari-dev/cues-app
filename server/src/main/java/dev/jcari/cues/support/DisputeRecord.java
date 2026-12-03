@@ -67,12 +67,11 @@ final class DisputeRecord {
     private static String what(Trail.Entry entry) {
         String request = entry.requestId() != null ? ", request " + entry.requestId() : "";
         return switch (entry.kind()) {
-            case "view" -> "Opened " + (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : entry.name());
+            case "view" -> "Opened " + entry.name();
             case "click" -> "Clicked " + (entry.label() != null ? "\"" + entry.label() + "\"" : "a button") + " (" + entry.name() + ")";
             case "change" -> "Changed " + (entry.label() != null ? "the field \"" + entry.label() + "\"" : "a field") + " (" + entry.name() + "), value not recorded";
             case "response" -> answer(entry.status()) + " to " + (entry.label() != null ? "\"" + entry.label() + "\"" : "a button") + " (" + entry.name() + ")" + request;
-            case "event" -> (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : "Recorded " + entry.name())
-                    + details(entry) + request;
+            case "event" -> "Recorded " + entry.name() + details(entry) + request;
             case "access" -> entry.name() + ": " + entry.label();
             case "gap" -> entry.missing() + (entry.missing() == 1 ? " step" : " steps") + " missing";
             default -> entry.name();

@@ -44,15 +44,6 @@ class IngestApiTest extends IntegrationTest {
     }
 
     @Test
-    void withoutDemoModeTheDemoIsClosedAndOwnOriginIsNotAllowed() throws Exception {
-        mvc.perform(get("/demo/api/session")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/demo/")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/v1/steps").header("Origin", "http://localhost").contentType(MediaType.TEXT_PLAIN)
-                        .content(batch("ingest-7", "visit-ingest-7", view(1, "/"))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void sameBatchTwiceIsStoredOnce() throws Exception {
         String body = batch("ingest-2", "visit-ingest-2", view(1, "/account/plan"));
 

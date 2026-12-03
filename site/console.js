@@ -4,15 +4,26 @@
 (async function () {
   const home = '../server/src/main/resources/static/support/';
   const { recorded } = window;
+  const edited = new URLSearchParams(location.search).has('edited') ? 'edited/' : '';
+  if (window.top !== window) document.querySelector('.preview').remove();
   const html = await (await fetch(`${home}index.html`)).text();
 
+  // The recorded sentences carry times in the zone they were recorded in, so the page uses it too.
+  const { DateTimeFormat } = Intl;
+  Intl.DateTimeFormat = function (locale, options) { return new DateTimeFormat(locale, { timeZone: recorded.zone, ...options }); };
+
   window.fetch = async (url, { method = 'GET' } = {}) => {
-    const path = decodeURIComponent(String(url).split('?')[0].replace('/api/support/', ''));
+    const path = edited + decodeURIComponent(String(url).split('?')[0].replace('/api/support/', ''));
     if (method !== 'GET') {
       // The server stores holds and records them in the trail; here they live until the page closes.
-      recorded[path.replace('hold', 'trail')].hold = method === 'PUT' ? { by: 'admin', at: new Date().toISOString() } : null;
+      const trail = recorded[path.replace('hold', 'trail')];
+      const at = new Date().toISOString();
+      trail.hold = method === 'PUT' ? { by: 'admin', at } : null;
+      trail.chain.checked += trail.chain.intact ? 1 : 0;
+      trail.entries.push({ type: 'step', kind: 'access', source: 'system', name: 'admin', label: trail.hold ? 'Put this trail on hold' : 'Released the hold', at });
       return new Response(null, { status: 204 });
     }
+    if (/[?&](from|to)=/.test(url)) return Response.json({ error: 'This demo holds one recorded period. Clear the dates.' }, { status: 400 });
     return path in recorded ? Response.json(recorded[path])
       : Response.json({ error: 'This preview has the accounts demo-4812, demo-2291, demo-7350 and demo-3377.' }, { status: 404 });
   };
@@ -21,12 +32,13 @@
     if (event.target.id !== 'record') return;
     event.preventDefault();
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([recorded[event.target.pathname.replace('/api/support/', '')]], { type: 'text/plain' }));
+    link.href = URL.createObjectURL(new Blob([recorded[edited + event.target.pathname.replace('/api/support/', '')]], { type: 'text/plain' }));
     link.download = 'record.txt';
     link.click();
   });
 
   const page = new DOMParser().parseFromString(html, 'text/html');
+  page.querySelector('.brand').href = 'console.html';
   const style = document.createElement('link');
   style.rel = 'stylesheet';
   style.href = `${home}app.css`;

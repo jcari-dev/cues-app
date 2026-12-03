@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -26,8 +25,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Browsers and app backends reach the public {@code /v1} endpoints, which check tokens and keys
- * themselves. The support view and its API require a signed-in support rep. The demo page is open
- * only when {@code CUES_DEMO} is on.
+ * themselves. The support view and its API require a signed-in support rep.
  */
 @Configuration
 class SecurityConfig {
@@ -36,7 +34,7 @@ class SecurityConfig {
             + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, CuesProperties properties, Clock clock) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, Clock clock) throws Exception {
         http
                 // The support API changes things only with PUT and DELETE. Another site can send neither
                 // without a CORS preflight, and no origin is allowed on /api. Keep POST out of /api.
@@ -46,8 +44,6 @@ class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/v1/**", "/cues.js", "/healthz", "/error").permitAll()
-                        .requestMatchers("/demo", "/demo/**").access((authentication, context) ->
-                                new AuthorizationDecision(properties.demo()))
                         .requestMatchers("/", "/support/**").authenticated()
                         // Another site must not make a signed-in rep's browser write to an access log.
                         .requestMatchers(request -> String.valueOf(request.getHeader("Sec-Fetch-Site")).endsWith("-site")).denyAll()

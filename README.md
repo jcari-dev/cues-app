@@ -17,7 +17,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `example` | A sample subscription app connected to Cues |
 | `docs` | The wire protocol, running Cues, and the roadmap |
-| `site` | A static demo: `index.html` runs the real script against a simulated server, and `console.html` shows the real support page with answers recorded from a real server. Serve the repository root. |
+| `site` | A static demo of the real support page, with answers recorded from a real server: `index.html` tells the story, `console.html` is the page on its own. Serve the repository root. |
 
 ## Quick start
 
@@ -39,8 +39,6 @@ docker compose --profile https up -d --build
 ```
 
 Link to an account from your help desk with `https://your-cues-server/support/?account=ACCOUNT_ID`. Add `&from=2026-11-01&to=2026-11-30` for a date range. Open it as a link in a new tab. The support view refuses to load inside a frame, so it cannot sit in a help desk sidebar.
-
-The support view's start screen lists actions that failed for customers in the last 7 days, across all accounts: server errors (5xx) and requests that got no answer. Refusals (4xx) are left out, since the customer's input is often the reason. Each entry opens the latest account it happened to. The list shows account ids, so they must be opaque.
 
 During a dispute, **Hold for dispute** on a trail keeps its old steps from being deleted until a rep releases the hold. Both actions are recorded in the trail. A hold does not bring back steps already deleted.
 
@@ -134,24 +132,6 @@ window.cues?.flush();                               // send queued steps now
 
 Write `window.cues?.`, since an ad blocker can stop the script. Every step goes to the account named in the token, never to one the browser picks. In a single-page app, call `cues.setToken` when a different person signs in. Steps the previous account had not sent yet are dropped rather than filed under the new one, and the new account starts its own visit. Steps recorded before the first sign-in go to the account that signs in. Steps recorded after one account signs out and before the next signs in are dropped too.
 
-### Plain names
-
-Optional. To show pages and other server events in plain words, create a `config` folder next to `docker-compose.yml`, put a file like this in `config/names.json` and set `CUES_NAMES_FILE=/config/names.json`:
-
-```json
-{
-  "pages": {
-    "/account/plan": "Subscription settings",
-    "/orders/:num": "Order details"
-  },
-  "events": {
-    "renewal-charged": "Charged the monthly renewal"
-  }
-}
-```
-
-Pages are the paths as recorded, and the path still shows beside the name. Run `docker compose restart cues` after changing the file.
-
 ### How attempts are read
 
 Cues reports what was recorded and never guesses.
@@ -185,7 +165,7 @@ The privacy tests plant real-looking emails, card-like numbers and query strings
 ## Limits
 
 - Tamper evidence catches edits made after the fact. It does not stop someone who can write to the database from rewriting an entire chain and its head, cutting off its start or end together with the head, or lifting a hold. Keeping copies of the chain heads with someone independent would.
-- When a token is renewed before a request is sent, the renewal may be taken for the answer to the click.
+- When a token is renewed before a request is sent, the renewal may be taken for the answer to the click. The same happens after a 401 when every request goes to one URL, as in GraphQL. A retry sent to a different URL is not linked.
 - A request sent more than two seconds after its click, for example after a card check, is not linked. Call `cues.track` right before sending it.
 - A request your code cancels with an `AbortController` is not recorded. `AbortSignal.timeout()` is, as no answer.
 - Two buttons with the same text under one name cannot be told apart.

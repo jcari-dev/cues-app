@@ -24,7 +24,5 @@ class AppConfig implements WebMvcConfigurer {
     public void addViewControllers(ViewControllerRegistry registry) {
         registry.addRedirectViewController("/", "/support/");
         registry.addViewController("/support/").setViewName("forward:/support/index.html");
-        registry.addRedirectViewController("/demo", "/demo/");
-        registry.addViewController("/demo/").setViewName("forward:/demo/index.html");
     }
 }

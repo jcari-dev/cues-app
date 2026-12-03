@@ -52,6 +52,7 @@ class DemoSeeder implements ApplicationRunner {
         Trail serverFailed = new Trail("demo-3377", "visit3377a", today.minus(Duration.ofDays(1)).plus(Duration.ofHours(15)));
         serverFailed.view("/account/plan");
         serverFailed.click("cancel-subscription", "Cancel subscription", 6);
+        serverFailed.change("cancel-subscription", "Sorry to see you go. Why are you leaving?", 4);
         serverFailed.click("cancel-subscription", "Submit", 3);
         serverFailed.click("cancel-subscription", "Confirm cancellation", 5);
         serverFailed.response("cancel-subscription", "Confirm cancellation", 500, "req_8f2a", 1);
@@ -59,6 +60,7 @@ class DemoSeeder implements ApplicationRunner {
         Trail worked = new Trail("demo-7350", "visit7350a", today.minus(Duration.ofDays(9)).plus(Duration.ofHours(11)));
         worked.view("/account/plan");
         worked.click("cancel-subscription", "Cancel subscription", 18);
+        worked.change("cancel-subscription", "Sorry to see you go. Why are you leaving?", 7);
         worked.click("cancel-subscription", "Submit", 9);
         worked.click("cancel-subscription", "Confirm cancellation", 4);
         worked.response("cancel-subscription", "Confirm cancellation", 200, "req_51c7", 0);

@@ -280,7 +280,7 @@ class JourneyMatcherTest {
             answer("Confirm", day == 0 ? 500 : 200, null, day * 86_400L + 1);
         }
 
-        assertTrue(summary().detail().endsWith("2 earlier attempts are in the timeline, 1 of them failed."), summary().detail());
+        assertTrue(summary().detail().endsWith("2 earlier attempts are in the timeline; 1 failed."), summary().detail());
     }
 
     @Test

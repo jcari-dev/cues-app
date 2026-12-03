@@ -202,7 +202,7 @@ final class JourneyMatcher {
             }
             int missing = gaps.stream().filter(gap -> !gap.at().isBefore(entries.getFirst().at()) && !gap.at().isAfter(lastAt))
                     .mapToInt(Trail.Entry::missing).sum();
-            return new JourneyAttempt(tag, Names.title(tag), outcome, Names.title(tag) + ": " + says + ".", tone,
+            return new JourneyAttempt(tag, Summary.title(tag), outcome, Summary.title(tag) + ": " + says + ".", tone,
                     entries.getFirst().at(), lastAt, missing, entries.stream().map(Trail.Entry::seq).toList(), beats);
         }
 
