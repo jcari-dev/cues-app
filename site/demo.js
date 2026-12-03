@@ -107,14 +107,14 @@
     const mine = ++run;
     const stopped = async (ms) => { await sleep(ms); return mine !== run; };
     playing = true;
-    if (await stopped(2000)) return; // Time to read the headline.
+    if (await stopped(1200)) return; // Time to read the headline.
     cursor.hidden = false;
     cursor.classList.add('shown');
-    for (const [id, pause] of [['cancel', 700], ['reason', 200], ['survey', 1400], ['close-tab', 300]]) {
+    for (const [id, pause] of [['cancel', 300], ['reason', 200], ['survey', 900], ['close-tab', 300]]) {
       const a = cursor.parentElement.getBoundingClientRect();
       const r = $(id).getBoundingClientRect();
       cursor.style.transform = `translate(${Math.round(r.left - a.left + r.width * 0.55)}px, ${Math.round(r.top - a.top + r.height * 0.5)}px)`;
-      if (await stopped(900)) return;
+      if (await stopped(650)) return;
       cursor.classList.add('press');
       $(id).click();
       if (await stopped(200)) return;

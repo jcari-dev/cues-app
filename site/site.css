@@ -90,7 +90,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
 /* Demo cursor that plays the customer on page load */
 .cursor { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; transform: translate(70%, 260px); opacity: 0;
-  transition: transform 0.75s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.3s; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3)); }
+  transition: transform 0.5s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.3s; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3)); }
 .cursor.shown { opacity: 1; }
 .cursor svg { display: block; transition: transform 0.12s; transform-origin: 4px 3px; }
 .cursor.press svg { transform: scale(0.82); }
