@@ -4,7 +4,7 @@ This is what travels between the browser script, your backend and the Cues serve
 
 ## Token
 
-Your backend signs a token for the signed-in account and puts it on the page. The browser cannot choose its account.
+Your backend signs a token for the signed-in account and gives it to the page. The browser cannot choose its account.
 
 ```
 v1.<payload>.<signature>
@@ -20,44 +20,7 @@ Worked example, to check your own signer: with the secret `test-signing-secret-t
 v1.ZGVtby00ODEyCjE4MDAwMDAwMDA.TPiGlcGilTfcRmmGCma6Eio-3Z7-OPqlMSIWCrUynRA
 ```
 
-Node:
-
-```js
-const crypto = require('node:crypto'); // in an ES module: import crypto from 'node:crypto';
-
-function cuesToken(account, secret, hours = 12) {
-  const expires = Math.floor(Date.now() / 1000 + hours * 3600);
-  const payload = Buffer.from(`${account}\n${expires}`).toString('base64url');
-  const signature = crypto.createHmac('sha256', secret).update(`v1.${payload}`).digest('base64url');
-  return `v1.${payload}.${signature}`;
-}
-```
-
-Python:
-
-```python
-import base64, hashlib, hmac, time
-
-def b64(data):
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-def cues_token(account, secret, hours=12):
-    payload = b64(f"{account}\n{int(time.time() + hours * 3600)}".encode())
-    signature = b64(hmac.new(secret.encode(), f"v1.{payload}".encode(), hashlib.sha256).digest())
-    return f"v1.{payload}.{signature}"
-```
-
-PHP:
-
-```php
-function cues_token(string $account, string $secret, int $hours = 12): string {
-    $b64 = fn($data) => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
-    $payload = $b64($account . "\n" . (time() + $hours * 3600));
-    return "v1.$payload." . $b64(hash_hmac('sha256', "v1.$payload", $secret, true));
-}
-```
-
-Java: use `CuesToken` from `sdk-java`.
+Signers for Node, Python and PHP are on the setup page your server shows at `/support/setup.html` ([source](../server/src/main/resources/static/support/setup.html)). Java: use `CuesToken` from `sdk-java`.
 
 ## Browser steps
 

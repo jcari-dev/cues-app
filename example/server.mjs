@@ -1,7 +1,7 @@
 // A sample subscription app connected to Cues. Needs Node 20.6 or later, no packages.
 //
 // Before starting Cues:
-//   Add http://localhost:3000 to CUES_ALLOWED_ORIGINS in .env.
+//   CUES_ALLOWED_ORIGINS in .env must list http://localhost:3000, which the setup script offers.
 //
 // Then, from the repository root:
 //   node --env-file=.env example/server.mjs
@@ -9,7 +9,7 @@
 // answer 500. CUES_URL defaults to http://localhost:8080.
 //
 // Nothing is saved to disk: restart the app to get the subscription back.
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
@@ -23,17 +23,7 @@ if (!signingSecret || !serverKey) throw new Error('Set CUES_SIGNING_SECRET and C
 
 const customer = 'customer-1001'; // A real app reads this from the signed-in session.
 const template = readFileSync(new URL('index.html', import.meta.url), 'utf8');
-const integrity = await scriptIntegrity();
 let cancellation = null;
-
-// Computed at startup to keep the sample simple. In production, put the known hash in
-// your configuration, so a script changed on the server is refused.
-async function scriptIntegrity() {
-  const response = await fetch(`${CUES_URL}/cues.js`);
-  if (!response.ok) throw new Error(`Could not load cues.js: ${response.status}`);
-  const script = Buffer.from(await response.arrayBuffer());
-  return `sha384-${createHash('sha384').update(script).digest('base64')}`;
-}
 
 function cuesToken(account, hours = 12) {
   const expires = Math.floor(Date.now() / 1000 + hours * 3600);
@@ -58,7 +48,7 @@ async function recordEvent(name, requestId, data) {
 }
 
 function page() {
-  const values = { CUES_URL, integrity, token: cuesToken(customer), cancelled: String(!!cancellation) };
+  const values = { CUES_URL, cancelled: String(!!cancellation) };
   return template.replace(/{{(\w+)}}/g, (_, key) => values[key]);
 }
 
@@ -90,6 +80,7 @@ createServer(async (request, response) => {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     return response.end(page());
   }
+  if (route === 'GET /cues-token') return response.writeHead(200, { 'cache-control': 'no-store' }).end(cuesToken(customer));
   const status = route === 'POST /account/cancel' ? await cancel(request, requestId) : 404;
   console.log(route, status, requestId);
   response.writeHead(status).end();

@@ -34,7 +34,7 @@ Back up first. Get the new version of the code, then:
 docker compose up -d --build
 ```
 
-The database updates itself on start. A database used by a newer version is not supported by an older one, so to go back, return to the old code and restore the backup. If `cues.js` changed, update the `integrity` value in your script tag.
+The database updates itself on start. A database used by a newer version is not supported by an older one, so to go back, return to the old code and restore the backup. If `cues.js` changed, update the `integrity` value in your script tag, if you use one.
 
 ## Erase a customer
 

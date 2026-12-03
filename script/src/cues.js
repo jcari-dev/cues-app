@@ -9,6 +9,7 @@
   var MAX_WAIT_MS = 30000;
   // Longer text is cut before sending. The server cleans it.
   var MAX_TEXT = 200;
+  var TOKEN = /^v1\.[\w-]+\.[\w-]+$/;
   var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
   var FIELD = /^(INPUT|SELECT|TEXTAREA)$/;
   var BUTTONS = 'button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"],input[type="image"]';
@@ -44,6 +45,7 @@
     var setTimer = options.setTimer || setTimeout;
     var clearTimer = options.clearTimer || clearTimeout;
     var log = options.log || function () {};
+    var renew = options.renew || function () {};
     var token = options.token;
     var visit = options.visit;
     var owner = accountOf(token);
@@ -89,7 +91,8 @@
         sending = false;
         if (status === 401 && used === token) {
           stopped = true;
-          log('Token refused or expired. Call cues.setToken(freshToken).');
+          log('Token refused or expired. Call cues.setToken(freshToken), or set data-token-url.');
+          renew();
         } else if (status === 0 || status === 429 || status >= 500) {
           wait = Math.min(wait * 2 || 2000, MAX_WAIT_MS);
           log('No answer from Cues. Is this site in CUES_ALLOWED_ORIGINS? Trying again in ' + wait / 1000 + ' s.');
@@ -109,8 +112,8 @@
       flush: flush,
       setToken: function (next) {
         var account = accountOf(next);
-        // Another account signed in: drop the old one's unsent steps, start a new visit.
-        if (owner && next && account !== owner) { queue = []; n = 0; visit = randomId(16); }
+        // Another account signed in, or an unknown one signed out: drop its unsent steps, start a new visit.
+        if (owner ? next && account !== owner : !next) { queue = []; n = 0; visit = randomId(16); }
         owner = account || owner;
         token = next;
         stopped = false;
@@ -175,7 +178,9 @@
     var api = { track: function () {}, setToken: function () {}, flush: function () {} };
     global.cues = api;
 
-    if (!data.api) {
+    // Cues is where the script came from, unless data-api says otherwise.
+    var server = data.api || (script && script.src && new URL(script.src).origin);
+    if (!server) {
       global.console.warn('[cues] Add data-api="https://your-cues-server" to the script tag.');
       return;
     }
@@ -185,11 +190,12 @@
       return;
     }
 
-    var endpoint = data.api.replace(/\/+$/, '') + '/v1/steps';
+    var endpoint = server.replace(/\/+$/, '') + '/v1/steps';
     var nativeFetch = global.fetch ? global.fetch.bind(global) : null;
     var recorder = createRecorder({
       endpoint: endpoint,
       token: data.token,
+      renew: renew,
       visit: randomId(16),
       log: log,
       transport: {
@@ -208,6 +214,26 @@
         }
       }
     });
+
+    // Asks the app's own backend for a token, at most once every 30 seconds. An answer that comes after
+    // the app set another token is ignored, and so is a sign-in page.
+    var asked = 0;
+    var tokens = 0;
+    function renew() {
+      if (!data.tokenUrl || !nativeFetch) return;
+      var current = tokens;
+      setTimeout(function () {
+        if (current !== tokens) return;
+        asked = Date.now();
+        nativeFetch(data.tokenUrl, { credentials: 'same-origin', cache: 'no-store' }).then(function (response) {
+          return response.ok ? response.text() : response.status >= 500 || response.status === 429 ? Promise.reject() : '';
+        }).then(function (text) {
+          text = text.trim();
+          if (current === tokens && TOKEN.test(text)) api.setToken(text);
+          else log('No token came from ' + data.tokenUrl);
+        }, renew);
+      }, Math.max(0, asked + MAX_WAIT_MS - Date.now()));
+    }
 
     var lastPath = null;
     function view() {
@@ -336,6 +362,7 @@
 
     api.track = function (tag, label) { action(tag, label); };
     api.setToken = function (token) {
+      tokens += 1;
       var visit = recorder.visit();
       recorder.setToken(token);
       if (recorder.visit() === visit) return;
@@ -343,6 +370,7 @@
       view();
     };
     api.flush = function () { recorder.flush(); };
+    if (!data.token) renew();
     view();
   }
 

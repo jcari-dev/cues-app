@@ -39,6 +39,8 @@
 
   const page = new DOMParser().parseFromString(html, 'text/html');
   page.querySelector('.brand').href = 'console.html';
+  page.querySelector('#setup').href = `${home}setup.html`;
+  page.querySelector('#setup').target = '_top';
   const style = document.createElement('link');
   style.rel = 'stylesheet';
   style.href = `${home}app.css`;

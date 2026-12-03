@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect your site to Cues</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="app.css">
+  <script src="setup.js" defer></script>
+</head>
+<body>
+  <header class="appbar">
+    <div class="appbar-inner">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span class="brand-name">Cues</span></a>
+      <span class="divider" aria-hidden="true"></span>
+      <span class="product">Connect your site</span>
+    </div>
+  </header>
+
+  <main class="shell setup">
+    <section class="toolbar" aria-label="Your app">
+      <form class="lookup" id="choices" autocomplete="off">
+        <label class="field field-account"><span class="field-label">What do you want to record?</span>
+          <input id="flow" value="cancel-subscription" maxlength="64"></label>
+        <label class="field field-account"><span class="field-label">Your Cues server</span>
+          <input id="server" type="url" placeholder="https://cues.example.com"></label>
+        <label class="field"><span class="field-label">Your backend</span>
+          <select id="language"><option value="node">Node</option><option value="python">Python</option><option value="php">PHP</option><option value="java">Java</option></select></label>
+      </form>
+      <p class="hint">The code below fills itself in. On a live site, use the public https address of your Cues server.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="s1">
+      <div class="panel-head"><h2 id="s1">1. Put this on your page</h2><button class="button button-small" type="button" data-copy="page">Copy</button></div>
+      <div class="panel-body">
+        <p>Keep your own buttons inside the <code>div</code>, unchanged.</p>
+        <pre id="page">&lt;script src="__CUES__/cues.js" data-token-url="/cues-token" defer&gt;&lt;/script&gt;
+
+&lt;div data-cues="__FLOW__"&gt;
+  ...your buttons...
+&lt;/div&gt;</pre>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="s2">
+      <div class="panel-head"><h2 id="s2">2. Put this in your backend</h2><button class="button button-small" type="button" data-copy="backend">Copy</button></div>
+      <div class="panel-body">
+        <p>Copy <code>CUES_SIGNING_SECRET</code> and <code>CUES_SERVER_KEY</code> from the Cues <code>.env</code> file into your backend's environment. Never put them in a page.</p>
+        <div id="backend">
+<pre data-language="node">import crypto from 'node:crypto'; // Or: const crypto = require('node:crypto');
+
+function cuesToken(account) {
+  const payload = Buffer.from(`${account}\n${Math.floor(Date.now() / 1000) + 12 * 3600}`).toString('base64url');
+  const signature = crypto.createHmac('sha256', process.env.CUES_SIGNING_SECRET).update(`v1.${payload}`).digest('base64url');
+  return `v1.${payload}.${signature}`;
+}
+
+// A problem with Cues must never break your customer's request, so it is only logged.
+async function cuesSaved(account, name, requestId) {
+  try {
+    const answer = await fetch('__CUES__/v1/server-events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.CUES_SERVER_KEY}` },
+      body: JSON.stringify({ id: crypto.randomUUID(), account, name, requestId }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!answer.ok) console.error('Cues:', answer.status, await answer.text());
+  } catch (error) {
+    console.error('Cues:', error.message);
+  }
+}
+
+// The signed-in customer's token. Use your own sign-in here.
+app.get('/cues-token', (req, res) =&gt; {
+  if (!req.session.accountId) return res.sendStatus(401);
+  res.set('cache-control', 'no-store').type('text').send(cuesToken(req.session.accountId));
+});
+
+// In the route that does the work:
+const requestId = `req_${crypto.randomUUID()}`;
+res.set('x-request-id', requestId);          // Before you answer, also when it fails.
+await cuesSaved(accountId, '__FLOW__', requestId); // Only after it is really saved.</pre>
+<pre data-language="python" hidden>import base64, hashlib, hmac, json, logging, os, time, urllib.request, uuid
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+def cues_token(account):
+    payload = b64(f"{account}\n{int(time.time()) + 12 * 3600}".encode())
+    secret = os.environ["CUES_SIGNING_SECRET"].encode()
+    return f"v1.{payload}." + b64(hmac.new(secret, f"v1.{payload}".encode(), hashlib.sha256).digest())
+
+# A problem with Cues must never break your customer's request, so it is only logged.
+def cues_saved(account, name, request_id):
+    event = {"id": str(uuid.uuid4()), "account": account, "name": name, "requestId": request_id}
+    try:
+        urllib.request.urlopen(urllib.request.Request("__CUES__/v1/server-events", json.dumps(event).encode(), {
+            "Content-Type": "application/json", "Authorization": "Bearer " + os.environ["CUES_SERVER_KEY"]}), timeout=5)
+    except Exception:
+        logging.exception("Cues")
+
+# The signed-in customer's token. Use your own sign-in here.
+@app.get("/cues-token")
+def token():
+    if "account_id" not in session:
+        return "", 401
+    return cues_token(session["account_id"]), {"Content-Type": "text/plain", "Cache-Control": "no-store"}
+
+# In the route that does the work:
+request_id = f"req_{uuid.uuid4()}"
+response.headers["x-request-id"] = request_id     # Before you answer, also when it fails.
+cues_saved(account_id, "__FLOW__", request_id)  # Only after it is really saved.</pre>
+<pre data-language="php" hidden>function cues_token(string $account): string {
+    $b64 = fn($data) =&gt; rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+    $payload = $b64($account . "\n" . (time() + 12 * 3600));
+    return "v1.$payload." . $b64(hash_hmac('sha256', "v1.$payload", getenv('CUES_SIGNING_SECRET'), true));
+}
+
+// A problem with Cues must never break your customer's request, so it is only logged.
+function cues_saved(string $account, string $name, string $requestId): void {
+    $answer = @file_get_contents('__CUES__/v1/server-events', false, stream_context_create(['http' =&gt; [
+        'method' =&gt; 'POST',
+        'timeout' =&gt; 5,
+        'header' =&gt; "Content-Type: application/json\r\nAuthorization: Bearer " . getenv('CUES_SERVER_KEY'),
+        'content' =&gt; json_encode(['id' =&gt; bin2hex(random_bytes(16)), 'account' =&gt; $account, 'name' =&gt; $name, 'requestId' =&gt; $requestId]),
+    ]]));
+    if ($answer === false) error_log('Cues did not record the save');
+}
+
+// cues-token: the signed-in customer's token. Use your own sign-in here.
+header('Content-Type: text/plain');
+header('Cache-Control: no-store');
+if (empty($_SESSION['account_id'])) { http_response_code(401); exit; }
+echo cues_token($_SESSION['account_id']);
+
+// In the page that does the work:
+$requestId = 'req_' . bin2hex(random_bytes(8));
+header("x-request-id: $requestId");                 // Before you answer, also when it fails.
+cues_saved($accountId, '__FLOW__', $requestId);  // Only after it is really saved.</pre>
+<pre data-language="java" hidden>// Build the client with ./gradlew :sdk-java:jar and add sdk-java/build/libs/cues-java-0.1.0.jar.
+CuesClient cues = new CuesClient(URI.create("__CUES__"),
+        System.getenv("CUES_SERVER_KEY"), System.getenv("CUES_SIGNING_SECRET"));
+
+// The signed-in customer's token. Use your own sign-in here.
+@GetMapping(value = "/cues-token", produces = "text/plain")
+ResponseEntity&lt;String&gt; token(@SessionAttribute(required = false) String accountId) {
+    return accountId == null ? ResponseEntity.status(401).build()
+            : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cues.tokenFor(accountId, Duration.ofHours(12)));
+}
+
+// In the method that does the work:
+String requestId = "req_" + UUID.randomUUID();
+response.setHeader("x-request-id", requestId);              // Before you answer, also when it fails.
+cues.record(accountId, "__FLOW__", requestId, Map.of())  // Only after it is really saved.
+        .exceptionally(problem -&gt; { log.warn("Cues", problem); return null; });</pre>
+        </div>
+        <p class="meta">The account is your own id for the customer: 1 to 64 letters, digits, <code>_ . : -</code>. Not an email. Use the same one in both places. The Java client sends a save again when Cues is down; the others only log it.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="s3">
+      <div class="panel-head"><h2 id="s3">3. Try it</h2></div>
+      <div class="panel-body">
+        <p>Go through the flow on your site, then within an hour enter the account you were signed in as.</p>
+        <form id="check" class="lookup" autocomplete="off">
+          <label class="field field-account"><span class="field-label">Account ID</span><input id="account" required maxlength="64"></label>
+          <button class="button button-primary" type="submit">Check</button>
+        </form>
+        <ul id="results" class="checks" role="status"></ul>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

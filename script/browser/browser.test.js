@@ -15,7 +15,8 @@ const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
   .find((file) => file && fs.existsSync(file));
 const script = fs.readFileSync(path.join(__dirname, '../src/cues.js'));
 const token = `v1.${Buffer.from('ana\n4000000000').toString('base64url')}.signature`;
-const PAGE = `<!doctype html><script src="/cues.js" data-api="/" data-token="${token}" data-respect-dnt="false"></script>
+const expired = token.replace('signature', 'expired');
+const PAGE = `<!doctype html><script src="/cues.js" data-token="${token}" data-respect-dnt="false"></script>
 <div data-cues="cancel-subscription">
   <p id="text">Balance 99 dollars</p>
   <button id="cancel">Cancel <b id="bold">now</b></button>
@@ -53,7 +54,16 @@ before(async () => {
     for await (const chunk of request) body += chunk;
     if (request.url === '/lost') return request.socket.destroy();
     if (request.url === '/v1/steps' && down) return (refused += 1, response.writeHead(503).end());
+    if (request.url === '/v1/steps' && JSON.parse(body).token === expired) return response.writeHead(401).end();
     if (request.url === '/v1/steps') bodies.push(body);
+    if (request.url === '/cues-token') return response.end(`${token}
+`);
+    if (request.url === '/login-page') return response.end('<html>Sign in</html>');
+    const page = /^\/(no|expired)-token(\/login-page)?/.exec(request.url);
+    if (page) {
+      return response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE.replace(`data-token="${token}"`,
+        `data-token-url="${page[2] || '/cues-token'}" ${page[1] === 'expired' ? `data-token="${expired}"` : ''}`));
+    }
     if (request.url === '/cues.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
     if (request.url === '/slow') await new Promise((resolve) => setTimeout(resolve, 300));
     const status = /^\/api\/(\d+)/.exec(request.url === '/expired' ? `/api/${sessions++ ? 500 : 401}` : request.url);
@@ -150,6 +160,29 @@ test('time spent in a confirm box does not use up the two seconds', async () => 
   }; 0`);
   await page.click('cancel');
   await until(() => steps().some((step) => step.status === 500), 'The answer was not recorded');
+});
+
+test('a page without a token gets one, and an expired one is replaced before steps are lost', async () => {
+  for (const url of ['/no-token', '/expired-token']) {
+    bodies = [];
+    const page = await open(url);
+    await page.click('cancel');
+    await page.flush();
+    await until(() => steps().some((step) => step.kind === 'click'), `No click from ${url}`);
+  }
+});
+
+test('a sign-in page is not taken for a token', async () => {
+  const page = await open('/no-token/login-page');
+  await page.click('cancel');
+  await page.flush();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.deepEqual(bodies, []);
+  await page.run(`cues.setToken('')`);
+  await page.click('other');
+  await page.run(`cues.setToken('${token}')`);
+  await until(() => steps().some((step) => step.kind === 'click'), 'The kept click was not sent');
+  assert.deepEqual(steps().filter((step) => step.kind === 'click').map((step) => step.label), ['Close'], 'A click from before the sign-out was sent');
 });
 
 test('a server error is recorded', async () => {

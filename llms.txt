@@ -1,0 +1,29 @@
+# Cues
+
+> Self-hosted, tamper-evident record of what a customer clicked in one flow and how the server answered, so support can settle "I clicked cancel and you still charged me". Java 21, Postgres, one browser script.
+
+To add Cues to an app:
+
+1. Cues itself: run `setup.sh SITE` or `setup.ps1 SITE`, where SITE is the app's origin, such as `https://app.example.com`. It creates `.env` and runs Docker Compose on port 8080.
+2. Page: add `<script src="CUES_URL/cues.js" data-token-url="/cues-token" defer></script>` and wrap the existing flow in `<div data-cues="cancel-subscription">`. Change nothing inside it.
+3. Backend, with `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from the Cues `.env` in its environment:
+   - `GET /cues-token` on the page's own origin: the signed-in customer's token as plain text with `Cache-Control: no-store`, or 401 when nobody is signed in.
+   - The route that does the work: answer with a unique `x-request-id` header, also when it fails.
+   - After the change is saved: `POST CUES_URL/v1/server-events` with the same account, the `data-cues` name and that request id.
+4. Check it at `CUES_URL/support/setup.html`.
+
+Rules that are easy to miss:
+
+- Never put `CUES_SIGNING_SECRET` or `CUES_SERVER_KEY` in a page.
+- The account is the app's own id for the customer, 1 to 64 of `A-Z a-z 0-9 _ . : -`, never an email, and the same in the token and the server event.
+- Never send the server event before the change is saved, and never let a Cues failure break the customer's request.
+- The request must be sent with fetch or XMLHttpRequest within 2 seconds of the click. Plain HTML form posts are not linked.
+- The text of every button and link inside the wrapper is recorded. Keep personal details out of it.
+
+## Docs
+
+- [README](README.md): how it works, script options and limits
+- [Code for Node, Python, PHP and Java](server/src/main/resources/static/support/setup.html): the token signer and the server event
+- [Protocol](docs/protocol.md): exact formats, with a worked token example
+- [Sample app](example/server.mjs): a whole app connected to Cues
+- [Operations](docs/operations.md): backup, restore, upgrade, erasing a customer

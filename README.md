@@ -13,7 +13,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | Folder | What it is |
 | --- | --- |
 | `server` | Java 21 and Spring Boot service: ingest API, hash chain, Postgres storage, support view |
-| `script` | The browser script, plain JavaScript with no dependencies, under 5 KB gzipped |
+| `script` | The browser script, plain JavaScript with no dependencies, under 6 KB gzipped |
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `example` | A sample subscription app connected to Cues |
 | `docs` | The wire protocol, running Cues, and the roadmap |
@@ -21,16 +21,21 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 
 ## Quick start
 
-Requires Docker with Compose.
+Requires Docker with Compose. One command asks for your site, creates `.env` with fresh secrets and starts Cues:
 
 ```sh
 ./setup.sh            # Windows: powershell -ExecutionPolicy Bypass -File setup.ps1
-docker compose up -d --build
 ```
 
-The setup script creates `.env` with fresh secrets and never overwrites an existing one. The database keeps the password from its first start, so if you recreate `.env`, run `docker compose down -v` first (this deletes stored data). Set `CUES_DEMO=true` in `.env` for four sample accounts.
+Open http://localhost:8080/support/setup.html and sign in as `admin` with `CUES_ADMIN_PASSWORD` from `.env`. The page fills in the code for your site and backend, and checks that it works:
 
-Open http://localhost:8080 and sign in with `CUES_ADMIN_USER` and `CUES_ADMIN_PASSWORD` from `.env`. With demo data on, try the accounts `demo-4812`, `demo-2291`, `demo-7350` and `demo-3377`.
+1. A script tag and a wrapper around your buttons.
+2. Two small functions in your backend: one gives the page a token, one says the change is saved.
+3. Try your flow, and see what arrived.
+
+A coding assistant can do the same steps from [llms.txt](llms.txt).
+
+To look around first, set `CUES_DEMO=true` in `.env`, run `docker compose up -d` and open the accounts `demo-4812`, `demo-2291`, `demo-7350` and `demo-3377`. Setup never overwrites an existing `.env`. The database keeps the password from its first start, so if you recreate `.env`, run `docker compose down -v` first (this deletes stored data).
 
 To serve Cues on a public domain with automatic HTTPS, set `CUES_DOMAIN` and start the `https` profile:
 
@@ -44,37 +49,31 @@ During a dispute, **Hold for dispute** on a trail keeps its old steps from being
 
 To back up, restore, upgrade or erase a customer, see [docs/operations.md](docs/operations.md).
 
-## Adding Cues to your app
+## How the setup works
+
+The setup page has the code. This is what each part does.
 
 ### 1. Allow your site
 
-Set `CUES_ALLOWED_ORIGINS` in `.env` to the sites that may send steps, for example `https://app.example.com`, or `http://localhost:3000` while developing. Steps from any other origin are refused. After any change to `.env`, run the same `docker compose up` command you started with.
+`CUES_ALLOWED_ORIGINS` in `.env` lists the sites that may send steps, separated by commas. Steps from any other origin are refused. After any change to `.env`, run `docker compose up -d`, with `--profile https` if you use it.
 
-### 2. Hand the browser a signed token
+### 2. Give the browser a token
 
-Your backend signs a short-lived token for the signed-in account. The browser can never pick its own account. An account id is 1 to 64 letters, digits, `_`, `.`, `:` or `-`, so not an email. Give your backend `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from `.env`, and keep both out of the browser.
+Your backend signs a short-lived token for the signed-in account, so the browser can never pick its own. An account id is 1 to 64 letters, digits, `_`, `.`, `:` or `-`, so not an email. Keep `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` out of the browser.
 
-```java
-CuesClient cues = new CuesClient(URI.create("https://cues.example.com"), serverKey, signingSecret);
-String token = cues.tokenFor(account.id(), Duration.ofHours(12));
-```
-
-Build the Java client with `./gradlew :sdk-java:jar` and add `sdk-java/build/libs/cues-java-0.1.0.jar` to your app. It needs no other library. For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/protocol.md#token). It comes with a worked example to check your own against.
+With `data-token-url`, the script asks an address on the same origin as the page for the token when the page opens and again when it expires. Answer with the token as plain text, or 401 when nobody is signed in. A page opened before sign-in asks again on its next load, or call `cues.setToken`. Call `cues.setToken('')` when someone signs out without a page load.
 
 ### 3. Add the script tag and wrap the flow
 
 ```html
-<script src="https://cues.example.com/cues.js"
-        integrity="sha384-..."
-        crossorigin="anonymous"
-        data-api="https://cues.example.com"
-        data-token="TOKEN_FROM_YOUR_BACKEND"
-        defer></script>
+<script src="https://cues.example.com/cues.js" data-token-url="/cues-token" defer></script>
 
 <div data-cues="cancel-subscription">
   ...your existing buttons and fields, unchanged...
 </div>
 ```
+
+Your Cues server serves the script, so it always matches the server and needs no CDN. If you serve it from somewhere else, set `data-api`.
 
 ### 4. Say when it is saved
 
@@ -104,7 +103,7 @@ A whole working app in Node is in [`example`](example/server.mjs): a subscriptio
 
 A text field or select is named by its `aria-label` or its label. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without a name it reads "a field". The text of a button that shows a picked value, such as `role="combobox"`, `role="radio"` or `aria-haspopup="listbox"`, is never recorded, only its `aria-label`. A label that shows a live value in plain text would be recorded, so put the value in an `<output>` or outside the label. A button made of plain `div`s needs `role="button"`. A custom element needs its own `data-cues` and an `aria-label`, and fields inside a shadow root are not seen. The nearest `data-cues` around an element wins.
 
-Compute the `integrity` value from the script your server serves, and update it when you upgrade Cues:
+To refuse a script that was changed on the way, add `integrity="sha384-..."` and `crossorigin="anonymous"` to the tag. Compute the value from the script your server serves, and update it when you upgrade Cues:
 
 ```sh
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
@@ -116,8 +115,9 @@ A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so ax
 
 | Attribute | Meaning |
 | --- | --- |
-| `data-api` | Base URL of your Cues server. Required. |
-| `data-token` | The signed token for the signed-in account. Without it, steps wait until `cues.setToken` is called. |
+| `data-token-url` | Address on the page's own origin that answers with the signed token. |
+| `data-token` | The token itself, instead of an address. When neither gives one, steps wait until `cues.setToken` is called. |
+| `data-api` | Base URL of your Cues server, when it is not where the script came from. |
 | `data-hosts` | Other hosts your app sends requests to, such as `abc.supabase.co`. |
 | `data-respect-dnt="false"` | Record even when the browser sends Do Not Track or Global Privacy Control. Default is to respect them. |
 | `data-debug` | Log what the script does to the console. |
@@ -149,7 +149,7 @@ Cues reports what was recorded and never guesses.
 2. **Allowed sites.** The ingest endpoint only accepts requests from the origins you list.
 3. **Numbered steps.** Each page visit numbers its steps. A missing number shows in the timeline as a neutral gap, such as an ad blocker or a dropped connection, never as proof of anything.
 4. **Server records first.** Server-side events are kept apart from browser steps and shown as server records.
-5. **Integrity-checked script.** The script tag carries a Subresource Integrity hash, so a changed script does not run.
+5. **Integrity check, optional.** With an `integrity` hash on the script tag, a changed script does not run.
 
 Each account's steps form a SHA-256 hash chain. The support view checks the chain every time it opens a trail and says plainly if a step was changed, removed or reordered.
 
@@ -180,7 +180,7 @@ Requires Java 21 and Node 20 or later. Integration tests use Testcontainers and 
 ./gradlew build          # server and SDK, unit and integration tests
 cd script && npm test    # browser script tests
 npm run test:browser     # the script in a real headless Chrome
-npm run size             # fails if the script grows past 5 KB gzipped
+npm run size             # fails if the script grows past 6 KB gzipped
 ```
 
 ## License
