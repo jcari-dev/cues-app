@@ -26,8 +26,9 @@
   document.body.append(start);
 
   async function aim(node) {
-    node.scrollIntoView({ block: 'center' });
-    await sleep(500);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    await sleep(500); // Until the scroll has settled.
     const r = node.getBoundingClientRect();
     cursor.style.transform = `translate(${Math.round(r.left + Math.min(r.width * 0.5, 60))}px, ${Math.round(r.top + r.height * 0.5)}px)`;
     await sleep(800);
