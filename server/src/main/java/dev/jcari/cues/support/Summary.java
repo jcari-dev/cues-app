@@ -87,11 +87,16 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
         JourneyAttempt.Beat last = latest.beats().reversed().stream().filter(beat -> beat.at() != null).findFirst().orElseThrow();
         if (!told.contains(last)) {
             facts.add((told.isEmpty() ? "" : "Last: ") + last.says() + " " + when(last.at(), zone)
-                    + ("abandoned".equals(latest.outcome()) ? ", then nothing more. No save was recorded." : "."));
+                    + ("abandoned".equals(latest.outcome()) ? ", then nothing more was recorded." : "."));
         }
         // Other attempts are named too.
         attempts.reversed().stream().skip(1).limit(MAX_FACTS)
                 .forEach(other -> facts.add("Before that, " + when(other.endedAt(), zone) + ", " + other.title()));
+        List<JourneyAttempt> unnamed = attempts.subList(0, Math.max(0, attempts.size() - 1 - MAX_FACTS));
+        if (!unnamed.isEmpty()) {
+            facts.add(plural(unnamed.size(), "earlier attempt is", "earlier attempts are") + " in the timeline, "
+                    + unnamed.stream().filter(attempt -> "failed".equals(attempt.outcome())).count() + " of them failed.");
+        }
         return new Verdict(latest.tone(), latest.title(), String.join(" ", facts));
     }
 

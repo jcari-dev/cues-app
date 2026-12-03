@@ -47,7 +47,7 @@ final class JourneyMatcher {
                     attempt.lastAt = entry.at();
                     attempt.add(entry);
                     if ("response".equals(entry.kind())) {
-                        answered.put(request(entry), attempt);
+                        answered.putIfAbsent(request(entry), attempt);
                     }
                 });
         entries.stream().filter(entry -> isTied(entry, requests)).sorted(Comparator.comparing(Trail.Entry::at))
@@ -160,7 +160,7 @@ final class JourneyMatcher {
         }
 
         JourneyAttempt toResult(List<Trail.Entry> gaps, Instant now) {
-            rows.sort(Comparator.comparing(row -> row.step.at()));
+            rows.sort(Comparator.comparing(row -> row.answer == null ? row.step.at() : row.answer.at()));
             List<Row> saves = rows.stream().filter(row -> row.is("event")).toList();
             List<Row> saved = rows.stream().filter(row -> row.answer != null && row.answer.requestId() != null
                     && saves.stream().anyMatch(save -> row.answer.requestId().equals(save.step.requestId()))).toList();
@@ -170,7 +170,7 @@ final class JourneyMatcher {
             // A failure is open until the same step is accepted later. The save settles what came before it.
             List<Row> open = failures.stream().filter(row -> after.contains(row) && accepted.stream()
                     .noneMatch(later -> rows.indexOf(later) > rows.indexOf(row) && later.says().equals(row.says()))).toList();
-            boolean again = after.stream().anyMatch(row -> row.accepted() && saved.stream().anyMatch(save -> save.says().equals(row.says())));
+            Row again = after.reversed().stream().filter(Row::accepted).findFirst().orElse(null);
 
             String says;
             String outcome;
@@ -179,8 +179,8 @@ final class JourneyMatcher {
                 says = (saved.isEmpty() ? "" : "saved, then ") + "failed at " + worst(open).quoted()
                         + (saves.isEmpty() || !saved.isEmpty() ? "" : ", and a save not tied to a click was recorded");
             } else if (!saved.isEmpty()) {
-                outcome = again ? "not-saved" : "completed";
-                says = (again ? "saved, then accepted again with no save of that" : "completed")
+                outcome = again != null ? "not-saved" : "completed";
+                says = (again != null ? "saved, then " + again.quoted() + " was accepted with no save" : "completed")
                         + (failures.isEmpty() ? "" : ", with a failure at " + worst(failures).quoted());
             } else if (!saves.isEmpty() || !accepted.isEmpty()) {
                 outcome = "not-saved";
@@ -194,6 +194,7 @@ final class JourneyMatcher {
                 says = "stopped after " + rows.getLast().quoted();
             }
             String tone = "completed".equals(outcome) ? "ok" : !open.isEmpty() && worst(open).severity() > 0 && (saves.isEmpty() || !saved.isEmpty()) ? "fail" : "unclear";
+            rows.sort(Comparator.comparing(row -> row.step.at()));
             List<JourneyAttempt.Beat> beats = new ArrayList<>(rows.stream().map(row -> row.toBeat(saved.stream()
                     .anyMatch(tied -> tied.answer.requestId().equals(row.step.requestId())))).toList());
             if (saves.isEmpty()) {

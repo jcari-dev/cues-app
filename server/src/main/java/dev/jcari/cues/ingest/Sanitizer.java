@@ -17,7 +17,7 @@ public final class Sanitizer {
     /** The patterns below are slow on very long text, and no more than this can end up stored. */
     private static final int MAX_SCAN = 1000;
     private static final int MIN_DIGITS = 6;
-    private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
+    private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\p{Zl}\\p{Zp}]");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+");
     private static final Pattern NUMBER_RUN = Pattern.compile("\\d[\\d\\p{Z}\\p{Pd}./_]*\\d");

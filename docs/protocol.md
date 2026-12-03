@@ -105,7 +105,7 @@ The answer is `{"accepted": n}`, the number of new steps stored.
 }
 ```
 
-`id` is 6 to 40 of `A-Z a-z 0-9 _ -` and makes retries safe. `data` holds at most 20 entries. The answer is `{"accepted": n}`.
+`id` is 6 to 40 of `A-Z a-z 0-9 _ -` and makes retries safe. `requestId` is 1 to 100 of `A-Z a-z 0-9 _ . : / = + -`. `data` holds at most 20 entries. The answer is `{"accepted": n}`.
 
 ## Cleaning on the server
 

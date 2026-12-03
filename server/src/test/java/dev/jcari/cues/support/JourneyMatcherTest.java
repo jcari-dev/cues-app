@@ -129,7 +129,7 @@ class JourneyMatcherTest {
         click("Confirm", 20);
         answer("Confirm", 200, "req_b", 21);
 
-        assertVerdict("not-saved", "saved, then accepted again with no save of that");
+        assertVerdict("not-saved", "saved, then “Confirm” was accepted with no save");
     }
 
     @Test
@@ -235,6 +235,17 @@ class JourneyMatcherTest {
     }
 
     @Test
+    void aDoubleClickIsReadInTheOrderOfItsAnswers() {
+        click("Confirm", 0);
+        click("Confirm", 1);
+        answer("Confirm", 500, "req_1", 2);
+        answer("Confirm", 200, "req_2", 3);
+        saved("req_2", 3);
+
+        assertVerdict("completed", "completed, with a failure at “Confirm”");
+    }
+
+    @Test
     void aRefusalIsNotPaintedAsAFault() {
         click("Confirm", 0);
         answer("Confirm", 409, "req_no", 1);
@@ -248,7 +259,7 @@ class JourneyMatcherTest {
         click("Cancel subscription", 0);
 
         assertVerdict("abandoned", "stopped after “Cancel subscription”");
-        assertTrue(summary().detail().endsWith(", then nothing more. No save was recorded."), summary().detail());
+        assertTrue(summary().detail().endsWith(", then nothing more was recorded."), summary().detail());
         assertEquals("in-progress", JourneyMatcher.match(entries, START.plusSeconds(60)).getFirst().outcome());
     }
 
@@ -260,6 +271,16 @@ class JourneyMatcherTest {
 
         assertEquals(List.of("failed", "abandoned"), attempts().stream().map(JourneyAttempt::outcome).toList());
         assertTrue(summary().detail().endsWith("Cancel subscription: failed at “Confirm”."), summary().detail());
+    }
+
+    @Test
+    void olderAttemptsAreCounted() {
+        for (int day = 0; day < 8; day++) {
+            click("Confirm", day * 86_400L);
+            answer("Confirm", day == 0 ? 500 : 200, null, day * 86_400L + 1);
+        }
+
+        assertTrue(summary().detail().endsWith("2 earlier attempts are in the timeline, 1 of them failed."), summary().detail());
     }
 
     @Test

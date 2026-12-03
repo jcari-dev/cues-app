@@ -225,7 +225,11 @@
         return;
       }
       label = label ? String(label).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT) : undefined;
-      if (!kind) lastAction = { tag: tag, label: label, at: Date.now(), visit: recorder.visit() };
+      if (!kind) {
+        // The window opens once the click's own handlers are done, so a confirm() does not use it up.
+        var clicked = lastAction = { tag: tag, label: label, at: Infinity, visit: recorder.visit() };
+        setTimeout(function () { clicked.at = Date.now(); }, 0);
+      }
       recorder.push({ kind: kind || 'click', name: tag, label: label });
     }
 
@@ -240,20 +244,26 @@
     function takeAction(input, init) {
       if (!lastAction || Date.now() - lastAction.at > ACTION_WINDOW_MS) return null;
       var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      var url = (input && input.url) || String(input);
       try {
-        if (method === 'GET' || method === 'HEAD' || !isOwn((input && input.url) || String(input))) return null;
+        if (method === 'GET' || method === 'HEAD' || !isOwn(url)) return null;
       } catch (e) {
         return null; // Not a valid address. The browser's own error follows.
       }
+      if (lastAction.url && lastAction.url !== url) return null;
       var taken = lastAction;
+      taken.url = url;
       lastAction = null;
       return taken;
     }
 
     function answered(click, status, req) {
       if (click.visit !== recorder.visit()) return;
-      // An expired session is often renewed and the request sent again: that answer counts too.
-      if (status === 401 && !lastAction) lastAction = click;
+      // An expired session is often renewed and the same request sent again: that answer counts too.
+      if (status === 401 && !lastAction) {
+        click.at = Date.now();
+        lastAction = click;
+      }
       recorder.push({ kind: 'response', name: click.tag, label: click.label, status: Math.min(status, 599), req: req || undefined }, status === 0 || status >= 400);
     }
 

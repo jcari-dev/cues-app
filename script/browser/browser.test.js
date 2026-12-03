@@ -34,6 +34,7 @@ let origin;
 let bodies = [];
 let down = false;
 let refused = 0;
+let sessions = 0;
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
 
@@ -55,7 +56,7 @@ before(async () => {
     if (request.url === '/v1/steps') bodies.push(body);
     if (request.url === '/cues.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
     if (request.url === '/slow') await new Promise((resolve) => setTimeout(resolve, 300));
-    const status = /^\/api\/(\d+)/.exec(request.url);
+    const status = /^\/api\/(\d+)/.exec(request.url === '/expired' ? `/api/${sessions++ ? 500 : 401}` : request.url);
     if (status) return response.writeHead(Number(status[1]), { 'x-request-id': `req_${status[1]}` }).end('body');
     response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
   }).listen(0, '127.0.0.1');
@@ -141,6 +142,16 @@ test('a click and the answer to its request are recorded', async () => {
   assert.deepEqual(steps().map((step) => step.kind), ['view', 'click', 'response']);
 });
 
+test('time spent in a confirm box does not use up the two seconds', async () => {
+  const page = await open();
+  await page.run(`document.getElementById('cancel').onclick = () => {
+    const end = Date.now() + 2500; while (Date.now() < end); // Blocks the page, as confirm() does.
+    fetch('/api/500', { method: 'POST' });
+  }; 0`);
+  await page.click('cancel');
+  await until(() => steps().some((step) => step.status === 500), 'The answer was not recorded');
+});
+
 test('a server error is recorded', async () => {
   assert.deepEqual(await answerTo(post('/api/500')), { app: 'body', answer: [...CLICKED, 500, 'req_500'] });
 });
@@ -177,13 +188,13 @@ test('a request to a third party neither counts as an answer nor takes the place
     { app: 'body', answer: [...CLICKED, 500, 'req_500'] });
 });
 
-test('a renewed session and the second try are both recorded', async () => {
+test('a renewed session and the second try are recorded, not the renewal', async () => {
   const page = await open();
   await page.click('cancel');
-  await page.run(`${post('/api/401')}.then(() => ${post('/api/200')})`);
+  await page.run(`${post('/expired')}.then(() => ${post('/api/200')}).then(() => ${post('/expired')})`);
   await page.flush();
   await until(() => steps().length === 4, 'An answer is missing');
-  assert.deepEqual(steps().slice(2).map((step) => step.status), [401, 200]);
+  assert.deepEqual(steps().slice(2).map((step) => step.status), [401, 500]);
 });
 
 test('an answer to one customer never lands in the trail of the next', async () => {

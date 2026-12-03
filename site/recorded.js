@@ -1,5 +1,5 @@
 window.recorded = {
- "accounts/demo-4812/record": "ACTIVITY RECORD\nAccount: demo-4812\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 9:41:37 PM by admin\n\nSUMMARY\nCancel subscription: stopped after “Submit”.\nClicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more. No save was recorded.\n\nSEAL\nIntact. 7 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nNov 21, 2026, 2:00:00 PM | Customer's browser | Opened Subscription settings (/account/plan)\nNov 21, 2026, 2:00:12 PM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nNov 21, 2026, 2:00:21 PM | Customer's browser | Changed the field \"Sorry to see you go. Why are you leaving?\" (cancel-subscription), value not recorded\nNov 21, 2026, 2:00:29 PM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nDec 1, 2026, 2:00:29 PM | Company server | Charged the monthly renewal (renewal-charged), amount: 14.99 USD, request req_9c41\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
+ "accounts/demo-4812/record": "ACTIVITY RECORD\nAccount: demo-4812\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 10:24:30 PM by admin\n\nSUMMARY\nCancel subscription: stopped after “Submit”.\nClicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more was recorded.\n\nSEAL\nIntact. 6 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nNov 21, 2026, 2:00:00 PM | Customer's browser | Opened Subscription settings (/account/plan)\nNov 21, 2026, 2:00:12 PM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nNov 21, 2026, 2:00:21 PM | Customer's browser | Changed the field \"Sorry to see you go. Why are you leaving?\" (cancel-subscription), value not recorded\nNov 21, 2026, 2:00:29 PM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nDec 1, 2026, 2:00:29 PM | Company server | Charged the monthly renewal (renewal-charged), amount: 14.99 USD, request req_9c41\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
  "accounts/demo-4812/trail": {
   "account": "demo-4812",
   "from": "2026-11-03T05:00:00Z",
@@ -7,7 +7,7 @@ window.recorded = {
   "summary": {
    "tone": "unclear",
    "title": "Cancel subscription: stopped after “Submit”.",
-   "detail": "Clicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more. No save was recorded.",
+   "detail": "Clicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more was recorded.",
    "facts": [
     {
      "label": "Tagged actions",
@@ -25,11 +25,11 @@ window.recorded = {
      "state": "yes"
     }
    ],
-   "ticket": "Account demo-4812: Cancel subscription: stopped after “Submit”. Clicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more. No save was recorded. Evidence chain intact."
+   "ticket": "Account demo-4812: Cancel subscription: stopped after “Submit”. Clicked “Submit” on Nov 21 at 2:00:29 PM, then nothing more was recorded. Evidence chain intact."
   },
   "chain": {
    "intact": true,
-   "checked": 8,
+   "checked": 7,
    "brokenAt": null,
    "problem": null
   },
@@ -168,7 +168,7 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.565969Z",
+    "at": "2026-12-03T03:24:30.811858Z",
     "missing": null,
     "problem": false
    },
@@ -182,27 +182,13 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.638660Z",
-    "missing": null,
-    "problem": false
-   },
-   {
-    "type": "step",
-    "seq": 8,
-    "kind": "access",
-    "source": "system",
-    "name": "admin",
-    "label": "Downloaded the record",
-    "status": null,
-    "requestId": null,
-    "detail": {},
-    "at": "2026-12-03T02:41:37.417484Z",
+    "at": "2026-12-03T03:24:30.839806Z",
     "missing": null,
     "problem": false
    }
   ]
  },
- "accounts/demo-2291/record": "ACTIVITY RECORD\nAccount: demo-2291\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 9:41:37 PM by admin\n\nSUMMARY\nCancel subscription: accepted, but no save was recorded.\nClicked “Confirm cancellation” on Dec 1 at 3:00:12 PM: the server accepted it (request req_c3e0). 1 step is missing from this trail, so part of it is unknown.\n\nSEAL\nIntact. 5 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nDec 1, 2026, 3:00:00 PM | Customer's browser | Opened Subscription settings (/account/plan)\nDec 1, 2026, 3:00:00 PM | Cues | 1 step missing\nDec 1, 2026, 3:00:12 PM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nDec 1, 2026, 3:00:13 PM | Customer's browser | Server accepted it with 200 to \"Confirm cancellation\" (cancel-subscription), request req_c3e0\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
+ "accounts/demo-2291/record": "ACTIVITY RECORD\nAccount: demo-2291\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 10:24:30 PM by admin\n\nSUMMARY\nCancel subscription: accepted, but no save was recorded.\nClicked “Confirm cancellation” on Dec 1 at 3:00:12 PM: the server accepted it (request req_c3e0). 1 step is missing from this trail, so part of it is unknown.\n\nSEAL\nIntact. 4 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nDec 1, 2026, 3:00:00 PM | Customer's browser | Opened Subscription settings (/account/plan)\nDec 1, 2026, 3:00:00 PM | Cues | 1 step missing\nDec 1, 2026, 3:00:12 PM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nDec 1, 2026, 3:00:13 PM | Customer's browser | Server accepted it with 200 to \"Confirm cancellation\" (cancel-subscription), request req_c3e0\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
  "accounts/demo-2291/trail": {
   "account": "demo-2291",
   "from": "2026-11-03T05:00:00Z",
@@ -232,7 +218,7 @@ window.recorded = {
   },
   "chain": {
    "intact": true,
-   "checked": 6,
+   "checked": 5,
    "brokenAt": null,
    "problem": null
   },
@@ -338,7 +324,7 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.790228Z",
+    "at": "2026-12-03T03:24:30.984494Z",
     "missing": null,
     "problem": false
    },
@@ -352,27 +338,13 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.799363Z",
-    "missing": null,
-    "problem": false
-   },
-   {
-    "type": "step",
-    "seq": 6,
-    "kind": "access",
-    "source": "system",
-    "name": "admin",
-    "label": "Downloaded the record",
-    "status": null,
-    "requestId": null,
-    "detail": {},
-    "at": "2026-12-03T02:41:37.541619Z",
+    "at": "2026-12-03T03:24:30.993763Z",
     "missing": null,
     "problem": false
    }
   ]
  },
- "accounts/demo-7350/record": "ACTIVITY RECORD\nAccount: demo-7350\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 9:41:37 PM by admin\n\nSUMMARY\nCancel subscription: completed.\nClicked “Confirm cancellation” on Nov 24 at 6:00:31 AM: the server accepted it (request req_51c7). Saved by the server on Nov 24 at 6:00:32 AM (request req_51c7).\n\nSEAL\nIntact. 9 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nNov 24, 2026, 6:00:00 AM | Customer's browser | Opened Subscription settings (/account/plan)\nNov 24, 2026, 6:00:18 AM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nNov 24, 2026, 6:00:27 AM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nNov 24, 2026, 6:00:31 AM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nNov 24, 2026, 6:00:31 AM | Customer's browser | Server accepted it with 200 to \"Confirm cancellation\" (cancel-subscription), request req_51c7\nNov 24, 2026, 6:00:32 AM | Company server | Recorded cancel-subscription, ends: end of billing period, request req_51c7\nNov 26, 2026, 6:00:32 AM | Company server | Skipped the renewal (renewal-skipped), reason: subscription cancelled\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
+ "accounts/demo-7350/record": "ACTIVITY RECORD\nAccount: demo-7350\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 10:24:31 PM by admin\n\nSUMMARY\nCancel subscription: completed.\nClicked “Confirm cancellation” on Nov 24 at 6:00:31 AM: the server accepted it (request req_51c7). Saved by the server on Nov 24 at 6:00:32 AM (request req_51c7).\n\nSEAL\nIntact. 8 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nNov 24, 2026, 6:00:00 AM | Customer's browser | Opened Subscription settings (/account/plan)\nNov 24, 2026, 6:00:18 AM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nNov 24, 2026, 6:00:27 AM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nNov 24, 2026, 6:00:31 AM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nNov 24, 2026, 6:00:31 AM | Customer's browser | Server accepted it with 200 to \"Confirm cancellation\" (cancel-subscription), request req_51c7\nNov 24, 2026, 6:00:32 AM | Company server | Recorded cancel-subscription, ends: end of billing period, request req_51c7\nNov 26, 2026, 6:00:32 AM | Company server | Skipped the renewal (renewal-skipped), reason: subscription cancelled\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
  "accounts/demo-7350/trail": {
   "account": "demo-7350",
   "from": "2026-11-03T05:00:00Z",
@@ -402,7 +374,7 @@ window.recorded = {
   },
   "chain": {
    "intact": true,
-   "checked": 10,
+   "checked": 9,
    "brokenAt": null,
    "problem": null
   },
@@ -415,7 +387,7 @@ window.recorded = {
     "title": "Cancel subscription: completed.",
     "tone": "ok",
     "startedAt": "2026-11-24T11:00:18Z",
-    "endedAt": "2026-11-24T11:00:32Z",
+    "endedAt": "2026-11-24T11:00:31Z",
     "missing": 0,
     "seqs": [
      2,
@@ -573,7 +545,7 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.905015Z",
+    "at": "2026-12-03T03:24:31.102384Z",
     "missing": null,
     "problem": false
    },
@@ -587,27 +559,13 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:38.917460Z",
-    "missing": null,
-    "problem": false
-   },
-   {
-    "type": "step",
-    "seq": 10,
-    "kind": "access",
-    "source": "system",
-    "name": "admin",
-    "label": "Downloaded the record",
-    "status": null,
-    "requestId": null,
-    "detail": {},
-    "at": "2026-12-03T02:41:37.659797Z",
+    "at": "2026-12-03T03:24:31.113265Z",
     "missing": null,
     "problem": false
    }
   ]
  },
- "accounts/demo-3377/record": "ACTIVITY RECORD\nAccount: demo-3377\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 9:41:37 PM by admin\n\nSUMMARY\nCancel subscription: failed at “Confirm cancellation”.\nClicked “Confirm cancellation” on Dec 2 at 10:00:14 AM: the server failed with error 500 (request req_8f2a).\n\nSEAL\nIntact. 7 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nDec 2, 2026, 10:00:00 AM | Customer's browser | Opened Subscription settings (/account/plan)\nDec 2, 2026, 10:00:06 AM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nDec 2, 2026, 10:00:09 AM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nDec 2, 2026, 10:00:14 AM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nDec 2, 2026, 10:00:15 AM | Customer's browser | Server failed with error 500 to \"Confirm cancellation\" (cancel-subscription), request req_8f2a\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
+ "accounts/demo-3377/record": "ACTIVITY RECORD\nAccount: demo-3377\nPeriod: Nov 3, 2026 to Dec 2, 2026 (America/New_York)\nExported: Dec 2, 2026, 10:24:31 PM by admin\n\nSUMMARY\nCancel subscription: failed at “Confirm cancellation”.\nClicked “Confirm cancellation” on Dec 2 at 10:00:14 AM: the server failed with error 500 (request req_8f2a).\n\nSEAL\nIntact. 6 steps checked when this record was exported; none was changed, removed or reordered.\n\nTIMELINE (America/New_York)\nDec 2, 2026, 10:00:00 AM | Customer's browser | Opened Subscription settings (/account/plan)\nDec 2, 2026, 10:00:06 AM | Customer's browser | Clicked \"Cancel subscription\" (cancel-subscription)\nDec 2, 2026, 10:00:09 AM | Customer's browser | Clicked \"Submit\" (cancel-subscription)\nDec 2, 2026, 10:00:14 AM | Customer's browser | Clicked \"Confirm cancellation\" (cancel-subscription)\nDec 2, 2026, 10:00:15 AM | Customer's browser | Server failed with error 500 to \"Confirm cancellation\" (cancel-subscription), request req_8f2a\n\nABOUT THIS RECORD\nBrowser steps are reported by the customer's browser and cover only the parts of the site the company tagged. Server steps are reported by the company's server. Nothing the customer typed or saw on screen is recorded. Browser steps can be lost, for example to an ad blocker or a dropped connection; lost steps appear as gaps. Browser times come from the customer's device, or from the server when the two differed by more than 5 minutes, such as a wrong clock or a late delivery. Each step is chained with SHA-256 when it is stored, so a later edit, removal or reordering breaks the seal.\n",
  "accounts/demo-3377/trail": {
   "account": "demo-3377",
   "from": "2026-11-03T05:00:00Z",
@@ -637,7 +595,7 @@ window.recorded = {
   },
   "chain": {
    "intact": true,
-   "checked": 8,
+   "checked": 7,
    "brokenAt": null,
    "problem": null
   },
@@ -775,7 +733,7 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:39.025719Z",
+    "at": "2026-12-03T03:24:31.226677Z",
     "missing": null,
     "problem": false
    },
@@ -789,21 +747,7 @@ window.recorded = {
     "status": null,
     "requestId": null,
     "detail": {},
-    "at": "2026-12-03T02:39:39.035473Z",
-    "missing": null,
-    "problem": false
-   },
-   {
-    "type": "step",
-    "seq": 8,
-    "kind": "access",
-    "source": "system",
-    "name": "admin",
-    "label": "Downloaded the record",
-    "status": null,
-    "requestId": null,
-    "detail": {},
-    "at": "2026-12-03T02:41:37.775734Z",
+    "at": "2026-12-03T03:24:31.235162Z",
     "missing": null,
     "problem": false
    }
@@ -827,19 +771,19 @@ window.recorded = {
   "accounts": [
    {
     "account": "demo-3377",
-    "at": "2026-12-03T02:41:37.775734Z"
+    "at": "2026-12-03T03:24:31.235162Z"
    },
    {
     "account": "demo-7350",
-    "at": "2026-12-03T02:41:37.659797Z"
+    "at": "2026-12-03T03:24:31.113265Z"
    },
    {
     "account": "demo-2291",
-    "at": "2026-12-03T02:41:37.541619Z"
+    "at": "2026-12-03T03:24:30.993763Z"
    },
    {
     "account": "demo-4812",
-    "at": "2026-12-03T02:41:37.417484Z"
+    "at": "2026-12-03T03:24:30.839806Z"
    }
   ]
  }

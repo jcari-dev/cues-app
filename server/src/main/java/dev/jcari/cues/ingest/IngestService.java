@@ -32,7 +32,7 @@ public class IngestService {
 
     private static final Pattern VISIT = Pattern.compile("[A-Za-z0-9_-]{8,40}");
     private static final Pattern STEP_ID = Pattern.compile("[A-Za-z0-9_-]{6,40}");
-    private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
+    private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_.:/=+-]{1,100}");
     private static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private final CuesProperties properties;
@@ -111,6 +111,9 @@ public class IngestService {
         }
         String name = requireName(event.name(), "name");
         String requestId = requestId(event.requestId());
+        if (requestId == null && event.requestId() != null) {
+            throw ApiException.badRequest("requestId must be 1-100 letters, digits or any of '_.:/=+-'.");
+        }
         NewStep step = new NewStep("srv:" + event.id(), Source.SERVER, Kind.EVENT, name, null, null, null, null,
                 requestId, detail(event.data()), null);
         return ledger.append(event.account(), List.of(step), clock.instant());

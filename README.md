@@ -90,7 +90,7 @@ That is all. Support now reads "Cancel subscription: completed", "failed at “C
 
 A tag on a single button works too, and the same name can be on several pages. If the flow starts with a button elsewhere, give that button the same name. A dialog that renders outside the wrapper needs the name as well.
 
-Pass the same request id your server answers with in `x-request-id`. Without it, the save is shown but never counts as completing anything. A job that saves later should send the id of the request that started it. `record` returns a `CompletableFuture`: log its failure, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events). These steps carry the most weight in a dispute, because the browser cannot forge them. You can record any other event the same way, such as `renewal-charged`.
+Pass the same request id your server answers with in `x-request-id`. It must be unique, so not a counter that starts over, and 1 to 100 letters, digits or `_.:/=+-`. Without it, the save is shown but never counts as completing anything. A job that saves later should send the id of the request that started it. `record` returns a `CompletableFuture`: log its failure, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events). These steps carry the most weight in a dispute, because the browser cannot forge them. You can record any other event the same way, such as `renewal-charged`.
 
 A whole working app in Node is in [`example`](example/server.mjs): a subscription page with a cancel flow, an exit survey and a switch that makes it fail.
 
@@ -112,7 +112,7 @@ Compute the `integrity` value from the script your server serves, and update it 
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
-A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Your own site means the same domain, such as `app.example.com` and `api.example.com` (the last two parts of the name are compared); list any other API in `data-hosts`. If the API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. The first such request counts, and after a 401 also the next one. So do not send another POST to your own site, such as a log or a token refresh, between the click and its request.
+A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Your own site means the same domain, such as `app.example.com` and `api.example.com` (the last two parts of the name are compared); list any other API in `data-hosts`. If the API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. The first such request counts, and after a 401 also the same request sent again. So do not send another POST to your own site, such as a log or a token refresh, between the click and its request.
 
 ### Script options
 
@@ -160,6 +160,7 @@ Cues reports what was recorded and never guesses.
 - An answer belongs to the latest click with the same label that has none, or to no click.
 - A save completes an attempt only when it carries the id of a request the browser saw answered. Any other save is shown as "not tied to a click".
 - The title names the worst failure, a 4xx or 5xx error or no answer, even when the attempt was saved. The attempt lists every one.
+- A request accepted after the save, with no save of its own, is named in the title. If your flow ends with a feedback form, give the form its own name.
 - "Not recorded" means exactly that. Steps can be lost, so it is not proof that something did not happen.
 
 ## How the safeguards work
@@ -185,6 +186,8 @@ The privacy tests plant real-looking emails, card-like numbers and query strings
 
 - Tamper evidence catches edits made after the fact. It does not stop someone who can write to the database from rewriting an entire chain and its head, cutting off its start or end together with the head, or lifting a hold. Keeping copies of the chain heads with someone independent would.
 - When a token is renewed before a request is sent, the renewal may be taken for the answer to the click.
+- A request sent more than two seconds after its click, for example after a card check, is not linked. Call `cues.track` right before sending it.
+- A request your code cancels with an `AbortController` is not recorded. `AbortSignal.timeout()` is, as no answer.
 - Two buttons with the same text under one name cannot be told apart.
 - Plain HTML form posts are not linked to clicks, because the page unloads before the answer arrives.
 - Dates written in labels are masked as `[number]`.

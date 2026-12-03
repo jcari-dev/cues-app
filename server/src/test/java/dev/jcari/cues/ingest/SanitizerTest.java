@@ -58,7 +58,7 @@ class SanitizerTest {
 
     @Test
     void labelsLoseControlCharactersAndAreCut() {
-        assertEquals("a b", Sanitizer.label("a\u001fb"));
+        assertEquals("a b c", Sanitizer.label("a\u001fb\u2028c"));
         assertEquals(Sanitizer.MAX_LABEL, Sanitizer.label("x".repeat(300)).length());
         assertNull(Sanitizer.label("   "));
     }
