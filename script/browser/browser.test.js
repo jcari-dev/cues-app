@@ -1,0 +1,256 @@
+'use strict';
+
+// Runs cues.js in a real headless Chrome against a real HTTP server. No packages needed.
+// CHROME names the browser to use when it is not in a usual place.
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome',
+  '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+  .find((file) => file && fs.existsSync(file));
+const script = fs.readFileSync(path.join(__dirname, '../src/cues.js'));
+const token = `v1.${Buffer.from('ana\n4000000000').toString('base64url')}.signature`;
+const PAGE = `<!doctype html><script src="/cues.js" data-api="/" data-token="${token}" data-respect-dnt="false"></script>
+<div data-cues="cancel-subscription">
+  <p id="text">Balance 99 dollars</p>
+  <button id="cancel">Cancel <b id="bold">now</b></button>
+  <button id="other">Close</button>
+  <label>Note <input id="note"></label>
+  <input id="date" role="button">
+  <button id="picked" aria-haspopup="listbox">Jane Doe</button>
+  <fieldset><legend>Why?</legend><label><input type="radio" name="why" id="why"> Too pricey</label></fieldset>
+</div>
+<button id="outside">Outside</button>`;
+
+let chrome;
+let profile;
+let server;
+let origin;
+let bodies = [];
+let down = false;
+let refused = 0;
+
+const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
+
+async function until(check, what) {
+  const deadline = Date.now() + 10000;
+  while (!check()) {
+    assert.ok(Date.now() < deadline, `${what}. Received: ${bodies.join(' ')}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+before(async () => {
+  assert.ok(CHROME, 'Chrome was not found. Set CHROME to its path.');
+  server = http.createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    if (request.url === '/lost') return request.socket.destroy();
+    if (request.url === '/v1/steps' && down) return (refused += 1, response.writeHead(503).end());
+    if (request.url === '/v1/steps') bodies.push(body);
+    if (request.url === '/cues.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
+    if (request.url === '/slow') await new Promise((resolve) => setTimeout(resolve, 300));
+    const status = /^\/api\/(\d+)/.exec(request.url);
+    if (status) return response.writeHead(Number(status[1]), { 'x-request-id': `req_${status[1]}` }).end('body');
+    response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+  }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.on('listening', resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cues-browser-'));
+  chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--no-sandbox', '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  await until(() => fs.existsSync(path.join(profile, 'DevToolsActivePort')), 'Chrome did not start');
+});
+
+after(async () => {
+  server.closeAllConnections();
+  server.close();
+  const exited = new Promise((resolve) => chrome.on('exit', resolve));
+  chrome.kill();
+  await exited;
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+beforeEach(() => {
+  bodies = [];
+  down = false;
+});
+
+/** Opens the page in a new tab and returns ways to use it. */
+async function open(url = '/account') {
+  const devtools = `http://127.0.0.1:${fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`;
+  const tab = await (await fetch(`${devtools}/new?about:blank`, { method: 'PUT' })).json();
+  const socket = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((resolve) => socket.addEventListener('open', resolve));
+  const waiting = new Map();
+  socket.addEventListener('message', ({ data }) => {
+    const message = JSON.parse(data);
+    if (waiting.has(message.id)) waiting.get(message.id)(message.result);
+  });
+  const send = (method, params = {}) => new Promise((resolve) => {
+    const id = waiting.size + 1;
+    waiting.set(id, resolve);
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const run = async (expression) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    assert.ok(!exceptionDetails, exceptionDetails?.exception?.description);
+    return result.value;
+  };
+  await send('Page.navigate', { url: origin + url });
+  for (let i = 0; !await run('document.readyState === "complete" && !!window.cues'); i++) assert.ok(i < 2000, 'cues.js did not load');
+  return {
+    run,
+    /** A real mouse click, not element.click(). */
+    async click(id) {
+      const at = await run(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.getElementById('${id}').getBoundingClientRect())`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+      }
+    },
+    type: (text) => send('Input.insertText', { text }),
+    flush: () => run('window.cues.flush()'),
+    close: () => fetch(`${devtools}/close/${tab.id}`)
+  };
+}
+
+/** Clicks the button, runs the app's request, and returns what the app saw and the one answer recorded. */
+async function answerTo(request) {
+  const page = await open();
+  await page.click('cancel');
+  const app = await page.run(request);
+  await page.flush();
+  const answers = () => steps().filter((step) => step.kind === 'response');
+  await until(() => answers().length, 'No answer was recorded');
+  assert.equal(answers().length, 1);
+  const { name, label, status, req } = answers()[0];
+  return { app, answer: [name, label, status, req] };
+}
+
+const CLICKED = ['cancel-subscription', 'Cancel now'];
+const post = (url) => `fetch('${url}', { method: 'POST' }).then((r) => r.text())`;
+const xhr = (url) => `new Promise((resolve) => { const x = new XMLHttpRequest(); x.open('POST', '${url}'); x.onloadend = () => resolve(x.status + x.responseText); x.send(); })`;
+
+test('a click and the answer to its request are recorded', async () => {
+  assert.deepEqual(await answerTo(post('/api/200')), { app: 'body', answer: [...CLICKED, 200, 'req_200'] });
+  assert.deepEqual(steps().map((step) => step.kind), ['view', 'click', 'response']);
+});
+
+test('a server error is recorded', async () => {
+  assert.deepEqual(await answerTo(post('/api/500')), { app: 'body', answer: [...CLICKED, 500, 'req_500'] });
+});
+
+test('a lost connection is recorded and the app still gets its own error', async () => {
+  assert.deepEqual(await answerTo(post('/lost') + '.catch((e) => e.name)'), { app: 'TypeError', answer: [...CLICKED, 0, undefined] });
+});
+
+test('XMLHttpRequest is recorded the same way', async () => {
+  assert.deepEqual(await answerTo(xhr('/api/500')), { app: '500body', answer: [...CLICKED, 500, 'req_500'] });
+});
+
+test('a lost XMLHttpRequest is recorded', async () => {
+  assert.deepEqual(await answerTo(xhr('/lost')), { app: '0', answer: [...CLICKED, 0, undefined] });
+});
+
+test('cancelled requests, reads and requests without a recent click are not answers', async () => {
+  const page = await open();
+  await page.click('cancel');
+  await page.run(`(() => { const c = new AbortController(); const r = fetch('/slow', { method: 'POST', signal: c.signal }).catch(() => 0); c.abort(); return r; })()`);
+  await page.click('cancel');
+  await page.run(`new Promise((resolve) => { const x = new XMLHttpRequest(); x.open('POST', '/slow'); x.onloadend = () => resolve(0); x.send(); x.abort(); })`);
+  await page.click('cancel');
+  await page.run(`fetch('/api/500').then(() => new Promise((resolve) => setTimeout(resolve, 2100)))`);
+  await page.run(post('/api/500'));
+  await page.flush();
+  await until(() => steps().length >= 4, 'A click was not recorded');
+  assert.deepEqual(steps().map((step) => step.kind), ['view', 'click', 'click', 'click']);
+});
+
+test('a request to a third party neither counts as an answer nor takes the place of one', async () => {
+  const elsewhere = origin.replace('127.0.0.1', 'localhost');
+  assert.deepEqual(await answerTo(`fetch('${elsewhere}/lost', { method: 'POST' }).catch(() => ${post('/api/500')})`),
+    { app: 'body', answer: [...CLICKED, 500, 'req_500'] });
+});
+
+test('a renewed session and the second try are both recorded', async () => {
+  const page = await open();
+  await page.click('cancel');
+  await page.run(`${post('/api/401')}.then(() => ${post('/api/200')})`);
+  await page.flush();
+  await until(() => steps().length === 4, 'An answer is missing');
+  assert.deepEqual(steps().slice(2).map((step) => step.status), [401, 200]);
+});
+
+test('an answer to one customer never lands in the trail of the next', async () => {
+  const page = await open();
+  await page.click('cancel');
+  await page.run(`window.slow = fetch('/slow', { method: 'POST' }); cues.setToken('v1.' + btoa('ben\\n4000000000') + '.x'); window.slow.then(() => 0)`);
+  await page.flush();
+  await until(() => steps().length, 'Nothing was sent');
+  assert.deepEqual(steps().map((step) => step.kind), ['view']);
+});
+
+test('a slow answer belongs to the click that asked for it', async () => {
+  const page = await open();
+  await page.click('cancel');
+  await page.run(`window.slow = fetch('/slow', { method: 'POST' }); 0`);
+  await page.click('other');
+  await page.run(post('/api/404') + '.then(() => window.slow).then(() => 0)');
+  await page.flush();
+  await until(() => steps().length === 5, 'An answer is missing');
+  assert.deepEqual(steps().filter((step) => step.kind === 'response').map((step) => [step.label, step.status]),
+    [['Close', 404], ['Cancel now', 200]]);
+});
+
+test('closing the tab still delivers the last click', async () => {
+  const page = await open();
+  await page.click('cancel');
+  await page.close();
+  await until(() => steps().some((step) => step.kind === 'click'), 'The click was lost');
+});
+
+test('typed values, answers, page text and other buttons are never sent', async () => {
+  const page = await open('/account?secret=hunter2');
+  await page.click('note');
+  await page.type('hunter2');
+  await page.click('date');
+  await page.type('hunter2');
+  await page.click('picked');
+  await page.click('why');
+  await page.click('text');
+  await page.click('outside');
+  await page.click('bold');
+  await page.flush();
+  await until(() => steps().some((step) => step.kind === 'click'), 'The click was not recorded');
+  assert.deepEqual(steps().map((step) => [step.kind, step.label]),
+    [['view', undefined], ['change', 'Note'], ['click', undefined], ['change', undefined], ['click', undefined],
+      ['change', 'Why?'], ['click', 'Cancel now']]);
+  assert.doesNotMatch(bodies.join(), /hunter2|Jane|pricey|Balance|Outside/);
+});
+
+test('page changes inside a single-page app are recorded', async () => {
+  const page = await open();
+  await page.run(`history.pushState(null, '', '/account/plan'); history.replaceState(null, '', '/account/plan?x=1'); history.back();
+    new Promise((resolve) => addEventListener('popstate', () => resolve(0)))`);
+  await page.flush();
+  await until(() => steps().length >= 3, 'A page is missing');
+  assert.deepEqual(steps().map((step) => step.name), ['/account', '/account/plan', '/account']);
+});
+
+test('with the Cues server down the app works, and the steps arrive once it is back', async () => {
+  down = true;
+  const page = await open();
+  await page.click('cancel');
+  assert.equal(await page.run(post('/api/200')), 'body');
+  await page.flush();
+  await until(() => refused, 'Nothing was sent');
+  assert.equal(steps().length, 0);
+  down = false;
+  await until(() => steps().length === 3, 'The steps did not arrive');
+  assert.deepEqual(steps().map((step) => step.n), [1, 2, 3]);
+});

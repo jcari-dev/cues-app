@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -19,12 +18,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class LedgerService {
 
     private final LedgerRepository repository;
-    private final TransactionTemplate ownTransaction;
+    private final TransactionTemplate transaction;
 
     LedgerService(LedgerRepository repository, PlatformTransactionManager transactions) {
         this.repository = repository;
-        this.ownTransaction = new TransactionTemplate(transactions);
-        this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = new TransactionTemplate(transactions);
     }
 
     /**
@@ -65,7 +63,8 @@ public class LedgerService {
     public ChainCheck verify(String account) {
         Optional<LedgerRepository.Head> found = repository.head(account);
         if (found.isEmpty()) {
-            return ChainCheck.intact(0);
+            return repository.hasSteps(account) ? ChainCheck.broken(0, 1, "The record of where this trail ends was removed.")
+                    : ChainCheck.intact(0);
         }
         LedgerRepository.Head head = found.get();
         long expectedSeq = head.prunedSeq() + 1;
@@ -98,18 +97,13 @@ public class LedgerService {
      * so the remaining chain still verifies. Accounts on hold are skipped.
      *
      * Each account is pruned in its own transaction, so its customer is blocked only briefly.
-     * When several servers run, only the one holding the retention lock prunes; the others skip.
      *
      * @return how many accounts were pruned
      */
-    @Transactional
     public int prune(Instant cutoff) {
-        if (!repository.tryRetentionLock()) {
-            return 0;
-        }
         int pruned = 0;
         for (String account : repository.accountsWithStepsBefore(cutoff)) {
-            if (Boolean.TRUE.equals(ownTransaction.execute(status -> pruneAccount(account, cutoff)))) {
+            if (Boolean.TRUE.equals(transaction.execute(status -> pruneAccount(account, cutoff)))) {
                 pruned++;
             }
         }
@@ -146,11 +140,6 @@ public class LedgerService {
     @Transactional(readOnly = true)
     public List<Step> steps(String account, Instant from, Instant to) {
         return repository.steps(account, from, to);
-    }
-
-    @Transactional(readOnly = true)
-    public Set<Long> search(String account, Instant from, Instant to, String text) {
-        return repository.search(account, from, to, text);
     }
 
     @Transactional(readOnly = true)

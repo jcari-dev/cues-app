@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 
 /**
  * A plain-text record of one account's trail that either side of a dispute can read: the
- * verdict, what it means for each side, the seal check and every step, failures included. It
+ * verdict, the seal check and every step, failures included. It
  * states facts and their limits and takes no side.
  */
 final class DisputeRecord {
@@ -32,12 +32,6 @@ final class DisputeRecord {
         lines.add("SUMMARY");
         lines.add(trail.summary().title());
         lines.add(trail.summary().detail());
-        String meaning = meaning(trail);
-        if (meaning != null) {
-            lines.add("");
-            lines.add("WHAT THIS SHOWS");
-            lines.add(meaning);
-        }
         lines.add("");
         lines.add("SEAL");
         lines.add(trail.chain().intact()
@@ -62,29 +56,6 @@ final class DisputeRecord {
         return String.join("\n", lines) + "\n";
     }
 
-    /** What the latest journey means, worded the same way whichever side it favors. */
-    private static String meaning(Trail trail) {
-        if (!trail.chain().intact()) {
-            return "The seal is broken, so this record should not be relied on as it stands.";
-        }
-        if (trail.journeys().isEmpty()) {
-            return null;
-        }
-        JourneyAttempt latest = trail.journeys().getLast();
-        return switch (latest.outcome()) {
-            case "completed" -> "The company's server recorded \"" + latest.name() + "\" as saved."
-                    + latest.besidesTheSave();
-            case "not-saved" -> "The server accepted the customer's last step in \"" + latest.name()
-                    + "\", but the company's server did not record it as saved.";
-            case "failed" -> "The customer's browser reported a failure: " + latest.failure().reason()
-                    + ". No save of \"" + latest.name() + "\" was recorded for this attempt.";
-            case "in-progress" -> "\"" + latest.name() + "\" was still in progress when this record was exported. Nothing had failed.";
-            default -> "No failure was recorded. Nothing came after: " + latest.lastSays() + ". No save of \"" + latest.name()
-                    + "\" was recorded for this attempt." + latest.acceptedBefore()
-                    + " Browser steps lost to an ad blocker, a dropped connection or a closed tab would look the same.";
-        };
-    }
-
     private static String who(Trail.Entry entry) {
         return switch (entry.source()) {
             case "browser" -> "Customer's browser";
@@ -99,7 +70,7 @@ final class DisputeRecord {
             case "view" -> "Opened " + (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : entry.name());
             case "click" -> "Clicked " + (entry.label() != null ? "\"" + entry.label() + "\"" : "a button") + " (" + entry.name() + ")";
             case "change" -> "Changed " + (entry.label() != null ? "the field \"" + entry.label() + "\"" : "a field") + " (" + entry.name() + "), value not recorded";
-            case "response" -> answer(entry.status()) + " to " + entry.name() + request;
+            case "response" -> answer(entry.status()) + " to " + (entry.label() != null ? "\"" + entry.label() + "\"" : "a button") + " (" + entry.name() + ")" + request;
             case "event" -> (entry.label() != null ? entry.label() + " (" + entry.name() + ")" : "Recorded " + entry.name())
                     + details(entry) + request;
             case "access" -> entry.name() + ": " + entry.label();

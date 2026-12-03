@@ -2,31 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cleanPath, cleanLabel, createRecorder, clickTarget, clickLabel, fieldLabel } = require('../src/cues.js');
-
-test('cleanPath keeps only safe path segments', () => {
-  assert.equal(cleanPath('/account/plan?email=jo@example.com#top'), '/account/plan');
-  assert.equal(cleanPath('/users/jo@example.com/plan'), '/users/:email/plan');
-  assert.equal(cleanPath('/users/jo%40example.com'), '/users/:email');
-  assert.equal(cleanPath('/orders/4111111111111111'), '/orders/:num');
-  assert.equal(cleanPath('/orders/123'), '/orders/123');
-  assert.equal(cleanPath('/files/3f2b8c1e-9a4d-4f6b-8e2a-1c5d7e9f0a1b'), '/files/:id');
-  assert.equal(cleanPath('//double//slashes/'), '/double/slashes');
-  assert.equal(cleanPath(''), '/');
-  assert.equal(cleanPath('/' + 'a'.repeat(500)).length, 200);
-});
-
-test('cleanLabel removes emails and long numbers', () => {
-  assert.equal(cleanLabel('Confirm cancellation'), 'Confirm cancellation');
-  assert.equal(cleanLabel('  Pay   now  '), 'Pay now');
-  assert.equal(cleanLabel('Email jo@example.com a receipt'), 'Email [email] a receipt');
-  assert.equal(cleanLabel('Card 4111 1111 1111 1111'), 'Card [number]');
-  assert.equal(cleanLabel('Call 555-123-4567'), 'Call [number]');
-  assert.equal(cleanLabel('Pay $14.99'), 'Pay $14.99');
-  assert.equal(cleanLabel('x'.repeat(300)).length, 80);
-  assert.equal(cleanLabel('   '), undefined);
-  assert.equal(cleanLabel(null), undefined);
-});
+const { createRecorder, clickTarget, clickLabel, fieldLabel } = require('../src/cues.js');
 
 function fakeClock() {
   let time = 1_000_000;
@@ -108,18 +84,42 @@ test('urgent steps are sent right away', async () => {
   assert.equal(sent.length, 1);
 });
 
-test('failed sends are retried, then dropped so the server sees a gap', async () => {
-  const { clock, sent, logs, recorder } = setup([503, 0, 429, 503]);
+test('steps wait while Cues does not answer, however long, and failures do not hurry it', async () => {
+  const { clock, sent, recorder } = setup([503, 0, 429, 503, 503, 503, 503]);
 
   recorder.push({ kind: 'view', name: '/' }, true);
-  await clock.advance(0);
-  await clock.advance(2000);
-  await clock.advance(4000);
-  await clock.advance(8000);
+  for (let i = 0; i < 200; i++) {
+    await clock.advance(1000);
+    if (i < 4) recorder.push({ kind: 'response', name: 'confirm', status: 0 }, true);
+  }
 
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 8);
+  assert.equal(sent.at(-1).steps.length, 5);
   assert.equal(recorder.pending(), 0);
-  assert.match(logs.at(-1), /Dropped 1 steps/);
+});
+
+test('steps recorded while leaving and coming back during a send are kept', async () => {
+  const { clock, sent, recorder } = setup();
+
+  recorder.push({ kind: 'click', name: 'confirm' }, true);
+  recorder.flush(true);
+  recorder.push({ kind: 'response', name: 'confirm', status: 500 }, true);
+  await clock.advance(0);
+  await clock.advance(5000);
+
+  assert.deepEqual(sent.map((b) => b.steps.map((s) => s.kind)), [['click'], ['response']]);
+});
+
+test('a late refusal of the old token does not stop the new one', async () => {
+  const { clock, sent, recorder } = setup([401]);
+
+  recorder.push({ kind: 'view', name: '/' }, true);
+  recorder.setToken('token-2');
+  await clock.advance(0);
+  await clock.advance(0);
+
+  assert.deepEqual(sent.map((b) => b.token), ['token-1', 'token-2']);
+  assert.equal(recorder.pending(), 0);
 });
 
 test('a refused token stops sending until a new one is set', async () => {

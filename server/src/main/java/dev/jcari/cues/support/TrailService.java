@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,11 +26,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class TrailService {
 
-    /** A rep who keeps a trail open while searching is logged once, not on every keystroke. */
+    /** A rep who reloads a trail is logged once. */
     static final Duration ACCESS_LOG_INTERVAL = Duration.ofMinutes(10);
     static final String VIEWED = "Viewed this trail";
     static final String DOWNLOADED = "Downloaded the record";
-    static final int MAX_SEARCH_CHARS = 100;
     static final int MAX_RECENT = 8;
 
     private final LedgerService ledger;
@@ -46,29 +44,19 @@ public class TrailService {
 
     public Trail trail(TrailQuery query, String rep) {
         requireAccountId(query.account());
-        if (query.search() != null && query.search().length() > MAX_SEARCH_CHARS) {
-            throw ApiException.badRequest("Search text can be at most " + MAX_SEARCH_CHARS + " characters.");
-        }
         if (ledger.hasAccount(query.account())) {
             logAccess(query.account(), rep);
         }
 
         List<Step> steps = ledger.steps(query.account(), query.from(), query.to());
-        List<Gap> gaps = Gap.find(steps);
+        List<Gap> gaps = Gap.find(steps, query.from());
         ChainCheck chain = ledger.verify(query.account());
         List<Trail.Entry> entries = merge(steps, gaps);
         List<JourneyAttempt> journeys = JourneyMatcher.match(entries, clock.instant());
-        Summary summary = Summary.of(query.account(), steps, gaps, chain, query.zone(), journeys);
-        int total = entries.size();
-        if (query.search() != null && !query.search().isBlank()) {
-            Set<Long> matches = ledger.search(query.account(), query.from(), query.to(), query.search().strip());
-            entries = entries.stream().filter(entry -> entry.seq() != null && matches.contains(entry.seq())).toList();
-        }
-        if (query.problemsOnly()) {
-            entries = entries.stream().filter(Trail.Entry::problem).toList();
-        }
+        Summary summary = Summary.of(query.account(), steps,
+                entries.stream().filter(entry -> "event".equals(entry.kind())).toList(), gaps, chain, query.zone(), journeys);
         return new Trail(query.account(), query.from(), query.to(), summary, chain,
-                ledger.holdOn(query.account()).orElse(null), journeys, entries, total);
+                ledger.holdOn(query.account()).orElse(null), journeys, entries);
     }
 
     /** The trail for a downloaded record. Every download is recorded. */
@@ -145,18 +133,17 @@ public class TrailService {
     }
 
     private Trail.Entry stepEntry(Step step) {
-        boolean problem = Summary.isFailure(step) || (step.kind() == Kind.RESPONSE && step.status() != null && step.status() >= 400);
-        boolean minor = step.kind() == Kind.VIEW || step.kind() == Kind.ACCESS;
+        boolean problem = step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 400);
         String label = step.kind() == Kind.VIEW ? names.page(step.name())
                 : step.kind() == Kind.EVENT && step.label() == null ? names.event(step.name()) : step.label();
         return new Trail.Entry("step", step.seq(), step.kind().dbValue(), step.source().dbValue(), step.name(),
                 label, step.status(), step.requestId(), detail(step.detail()), step.occurredAt(),
-                step.receivedAt(), step.visit(), step.visitN(), null, problem, minor);
+                null, problem);
     }
 
     private static Trail.Entry gapEntry(Gap gap) {
         return new Trail.Entry("gap", null, "gap", "system", "Recording gap", null, null, null, Map.of(), gap.at(),
-                null, gap.visit(), gap.after(), gap.missing(), true, false);
+                gap.missing(), true);
     }
 
     private static Map<String, String> detail(String encoded) {
@@ -174,6 +161,6 @@ public class TrailService {
     }
 
     /** What the rep asked for. {@code to} is exclusive. */
-    public record TrailQuery(String account, Instant from, Instant to, String search, boolean problemsOnly, ZoneId zone) {
+    public record TrailQuery(String account, Instant from, Instant to, ZoneId zone) {
     }
 }

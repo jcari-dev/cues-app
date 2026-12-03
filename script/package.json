@@ -1,6 +1,6 @@
 {
   "name": "cues",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Tamper-evident action receipts for support teams. Browser script.",
   "license": "Apache-2.0",
   "repository": {
@@ -13,7 +13,8 @@
     "src/cues.js"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test browser/*.test.js",
     "size": "node scripts/size.js"
   },
   "engines": {

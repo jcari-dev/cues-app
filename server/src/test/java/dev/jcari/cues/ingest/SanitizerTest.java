@@ -45,6 +45,10 @@ class SanitizerTest {
         "Email jo@example.com a receipt         | Email [email] a receipt",
         "Card 4111 1111 1111 1111               | Card [number]",
         "Call 555-123-4567                      | Call [number]",
+        "Card 4111\u00a01111\u00a01111\u00a01111 | Card [number]",
+        "Card 4111/1111_1111/1111               | Card [number]",
+        "Call 555\u2011123\u20114567          | Call [number]",
+        "Ends 12/31/2026                        | Ends [number]",
         "Pay $14.99                             | Pay $14.99",
         "Step 2 of 3                            | Step 2 of 3",
     })

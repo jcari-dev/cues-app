@@ -71,7 +71,7 @@
     if (saved) {
       return {
         tone: 'ok',
-        title: 'Cancel subscription: completed.',
+        title: `Cancel subscription: completed${failed ? `, with a failure at “${failed.label}”` : ''}.`,
         detail: `The server recorded the save at ${time.format(new Date(saved.at))}, request ${saved.requestId}.`
       };
     }
@@ -92,17 +92,15 @@
     return { tone: 'idle', title: `Clicked “${last}”.`, detail: beats.length > 1 ? 'The customer is still in the cancel flow.' : 'The customer started the cancel flow.' };
   }
 
-  // The latest try: what was clicked under the one data-cues name, until the server's event with
-  // that name. A failed step stays failed until the same step works.
+  // What was clicked under the one data-cues name, until the server's event with that name.
   function attempt(steps) {
-    let beats = new Map();
+    const beats = new Map();
     let saved = null;
     let failed = null;
     let last = null;
     let accepted = false;
     for (const step of steps) {
       if (step.kind === 'click') {
-        if (saved) { beats = new Map(); saved = null; failed = null; }
         last = step.label;
         accepted = false;
         if (!beats.has(last)) beats.set(last, { label: last, answer: null });
@@ -111,12 +109,8 @@
         beat.answer = step;
         accepted = step.status > 0 && step.status < 400;
         if (!accepted) failed = beat;
-        else if (failed === beat) failed = null;
       } else if (step.kind === 'event' && last) {
         saved = step;
-        failed = null;
-        // A browser's answer may be stored after the save it belongs to.
-        for (const beat of beats.values()) beat.answer = null;
       }
     }
     return { beats: [...beats.values()], failed, saved, last, accepted };

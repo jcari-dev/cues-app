@@ -19,9 +19,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 class LedgerRepository {
 
-    /** Advisory lock id for the retention job, the bytes of "cues-ret". */
-    private static final long RETENTION_LOCK_KEY = 0x637565732d726574L;
-
     private static final String STEP_COLUMNS = "account, seq, uid, source, kind, name, label, visit, visit_n, "
             + "status, request_id, detail, client_time, received_at, prev_hash, hash";
 
@@ -36,17 +33,6 @@ class LedgerRepository {
 
     LedgerRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
-    }
-
-    /**
-     * Takes the retention lock for the current transaction, or returns false if another server
-     * already holds it. Postgres releases it when the transaction ends.
-     */
-    boolean tryRetentionLock() {
-        return jdbc.sql("select pg_try_advisory_xact_lock(:key)")
-                .param("key", RETENTION_LOCK_KEY)
-                .query(Boolean.class)
-                .single();
     }
 
     /** Returns the account's chain head, creating it if needed, and locks it until the transaction ends. */
@@ -70,6 +56,13 @@ class LedgerRepository {
                 .param("account", account)
                 .query(HEAD)
                 .optional();
+    }
+
+    boolean hasSteps(String account) {
+        return jdbc.sql("select exists (select 1 from steps where account = :account)")
+                .param("account", account)
+                .query(Boolean.class)
+                .single();
     }
 
     Set<String> knownUids(String account, Collection<String> uids) {
@@ -139,21 +132,6 @@ class LedgerRepository {
                 .param("to", timestamp(to))
                 .query(STEP)
                 .list();
-    }
-
-    /** Sequence numbers of steps whose name or label contains {@code text}, ignoring case. */
-    Set<Long> search(String account, Instant from, Instant to, String text) {
-        return new HashSet<>(jdbc.sql("""
-                        select seq from steps
-                        where account = :account and received_at >= :from and received_at < :to
-                          and (name || ' ' || coalesce(label, '')) ilike :pattern
-                        """)
-                .param("account", account)
-                .param("from", timestamp(from))
-                .param("to", timestamp(to))
-                .param("pattern", "%" + escapeLike(text) + "%")
-                .query(Long.class)
-                .list());
     }
 
     Optional<Instant> lastAccess(String account, String rep, String label) {
@@ -261,10 +239,6 @@ class LedgerRepository {
 
     private static OffsetDateTime timestamp(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private static String escapeLike(String text) {
-        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     record Head(long seq, byte[] hash, long prunedSeq, byte[] prunedHash, Hold hold) {

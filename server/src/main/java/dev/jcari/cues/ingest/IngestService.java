@@ -70,7 +70,7 @@ public class IngestService {
             throw ApiException.badRequest("The request body is empty.");
         }
         if (batch.v() != null && batch.v() != 1) {
-            throw ApiException.badRequest("This server speaks protocol version 1. Load cues@1 on the page.");
+            throw ApiException.badRequest("This server speaks protocol version 1.");
         }
         Instant now = clock.instant();
         String account = verifyToken(batch.token(), now);
@@ -151,7 +151,7 @@ public class IngestService {
             String message = switch (e.reason()) {
                 case EXPIRED -> "The token expired. Have your backend put a fresh one on the page.";
                 case BAD_SIGNATURE -> "The token was not signed with this server's CUES_SIGNING_SECRET.";
-                case MALFORMED -> "The token is missing or malformed. Set data-token on the script tag.";
+                case MALFORMED -> "The token is missing or malformed. Account ids are 1-64 letters, digits, '_', '.', ':' or '-'.";
             };
             throw new ApiException(HttpStatus.UNAUTHORIZED, message);
         }

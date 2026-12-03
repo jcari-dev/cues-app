@@ -4,10 +4,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Removes personal data before anything is stored. The browser script applies the same rules, but
- * the server never relies on that: every value is cleaned again here.
- */
+/** Removes personal data before anything is stored. */
 public final class Sanitizer {
 
     /** Tags, event names and detail keys: lowercase, digits, '.', '_' and '-', up to 64 characters. */
@@ -23,7 +20,7 @@ public final class Sanitizer {
     private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+");
-    private static final Pattern NUMBER_RUN = Pattern.compile("\\d[\\d .-]*\\d");
+    private static final Pattern NUMBER_RUN = Pattern.compile("\\d[\\d\\p{Z}\\p{Pd}./_]*\\d");
     private static final Pattern UUID = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Pattern.CASE_INSENSITIVE);
 

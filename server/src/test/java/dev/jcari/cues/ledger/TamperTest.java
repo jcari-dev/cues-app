@@ -85,6 +85,11 @@ class TamperTest extends IntegrationTest {
                 + "where chain_heads.account = :account", STEPS - 1).intact());
     }
 
+    @Test
+    void removingTheHeadIsDetected() {
+        assertFalse(editAndVerify("delete from chain_heads where account = :account and :seq > 0", 1).intact());
+    }
+
     private ChainCheck editAndVerify(String sql, long seq) {
         return transactions.execute(status -> {
             jdbc.sql(sql).param("account", ACCOUNT).param("seq", seq).update();

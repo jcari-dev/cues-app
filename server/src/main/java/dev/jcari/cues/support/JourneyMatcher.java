@@ -5,362 +5,185 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Groups one account's timeline into attempts at each journey, using fixed rules:
+ * Groups one account's timeline into attempts and says what was recorded in each. It reports and never
+ * guesses:
  * <ul>
- *   <li>clicks, field changes and answers under one {@code data-cues} name are one journey;</li>
- *   <li>an answer belongs to the click whose label it carries;</li>
- *   <li>30 quiet minutes end an attempt, and so does a new answered request after it was saved;</li>
- *   <li>the server event with the same name completes it. The event belongs to the request whose id it
- *   carries, whichever arrives first, since the browser sends its steps seconds later. Without a
- *   matching id it must fit by time, and it never completes an attempt with a failure the server sent;</li>
- *   <li>otherwise it failed if a step failed and the same step did not work later, is "not-saved" if the server accepted the
- *   last click, and is "abandoned" if nothing came after the last click.</li>
+ *   <li>everything under one {@code data-cues} name is one attempt until 30 quiet minutes pass;</li>
+ *   <li>an answer belongs to the latest click with the same label that has none, or to no click;</li>
+ *   <li>a save completes an attempt only when it carries the id of a request the browser saw answered;</li>
+ *   <li>a failure is always named in the title, even when the attempt was saved.</li>
  * </ul>
  */
 final class JourneyMatcher {
 
     static final Duration QUIET = Duration.ofMinutes(30);
-    /** How far an unmatched server event may be from a click with no answer, for slow requests and clock differences. */
-    static final Duration LOST_ANSWER = Duration.ofMinutes(1);
-
-    private final List<Attempt> attempts = new ArrayList<>();
-    private final Map<String, Attempt> latest = new HashMap<>();
-    /** The requests the browser saw answered, by name and id. */
-    private final Set<String> answeredIds = new HashSet<>();
 
     private JourneyMatcher() {
     }
 
     static List<JourneyAttempt> match(List<Trail.Entry> entries, Instant now) {
-        return new JourneyMatcher().run(entries, now);
-    }
-
-    private List<JourneyAttempt> run(List<Trail.Entry> entries, Instant now) {
-        for (Trail.Entry entry : entries) {
-            if (isResponse(entry) && entry.requestId() != null) {
-                answeredIds.add(request(entry));
-            }
-        }
-        for (Trail.Entry entry : besideTheirRequest(entries)) {
-            if (isAction(entry)) {
-                onAction(entry);
-            } else if (isResponse(entry)) {
-                onResponse(entry);
-            } else if (isEvent(entry)) {
-                onEvent(entry);
-            } else if ("gap".equals(entry.type())) {
-                Attempt open = newestOpen(entry.at());
-                if (open != null) {
-                    open.entries.add(entry);
-                    open.missing += entry.missing() == null ? 0 : entry.missing();
-                }
-            }
-        }
-        claimLeftovers(entries);
-        return attempts.stream().map(attempt -> attempt.toResult(now))
+        Set<String> tags = entries.stream().filter(entry -> !"event".equals(entry.kind()) && isPart(entry))
+                .map(Trail.Entry::name).collect(Collectors.toSet());
+        Map<String, Attempt> open = new HashMap<>();
+        List<Attempt> attempts = new ArrayList<>();
+        entries.stream().filter(entry -> isPart(entry) && tags.contains(entry.name()))
+                .sorted(Comparator.comparing(Trail.Entry::at)).forEach(entry -> {
+                    Attempt attempt = open.get(entry.name());
+                    if (attempt == null || Duration.between(attempt.lastAt(), entry.at()).compareTo(QUIET) > 0) {
+                        attempt = new Attempt(entry.name());
+                        open.put(entry.name(), attempt);
+                        attempts.add(attempt);
+                    }
+                    attempt.add(entry);
+                });
+        List<Trail.Entry> gaps = entries.stream().filter(entry -> "gap".equals(entry.kind())).toList();
+        return attempts.stream().map(attempt -> attempt.toResult(gaps, now))
                 .sorted(Comparator.comparing(JourneyAttempt::endedAt)).toList();
     }
 
-    private void onAction(Trail.Entry entry) {
-        Attempt open = open(entry.name(), entry.at());
-        if (open == null) {
-            start(entry.name()).entries.add(entry);
-        } else if (open.saved != null) {
-            // After the save, clicks such as "Close" are part of it, unless an answer shows they started something.
-            open.tail.add(entry);
-        } else {
-            open.entries.add(entry);
+    private static boolean isPart(Trail.Entry entry) {
+        return switch (entry.kind()) {
+            case "click", "change", "response", "event" -> true;
+            default -> false;
+        };
+    }
+
+    /** One click, change or save, with the answer a click got. */
+    private static final class Row {
+
+        final Trail.Entry step;
+        Trail.Entry answer;
+
+        Row(Trail.Entry step) {
+            this.step = step;
         }
-    }
 
-    private void onResponse(Trail.Entry entry) {
-        Attempt open = open(entry.name(), entry.at());
-        if (open == null) {
-            return;
+        boolean is(String kind) {
+            return kind.equals(step.kind());
         }
-        boolean ofTail = open.saved != null && !Objects.equals(open.saved.requestId(), entry.requestId())
-                && open.tail.stream().anyMatch(click -> entry.label() == null || entry.label().equals(click.label()));
-        (ofTail ? splitTail(open) : open).entries.add(entry);
-    }
 
-    private void onEvent(Trail.Entry entry) {
-        Attempt open = open(entry.name(), entry.at());
-        boolean matched = answeredIds.contains(request(entry));
-        if (open == null) {
-            return;
+        boolean failed() {
+            return answer != null && (answer.status() == 0 || answer.status() >= 400);
         }
-        if (open.saved == null && (matched || open.fits(entry))) {
-            open.save(entry);
-        } else if (open.saved != null && matched && !open.tail.isEmpty() && !entry.requestId().equals(open.saved.requestId())) {
-            splitTail(open).save(entry);
+
+        boolean accepted() {
+            return answer != null && !failed();
         }
-    }
 
-    /** Gives attempts the events that arrived before their clicks, and notes saves that fit no attempt. */
-    private void claimLeftovers(List<Trail.Entry> entries) {
-        Set<Long> claimed = new HashSet<>();
-        attempts.forEach(attempt -> attempt.entries.forEach(entry -> claimed.add(entry.seq())));
-        for (int i = 0; i < attempts.size(); i++) {
-            Attempt attempt = attempts.get(i);
-            Instant next = attempts.subList(i + 1, attempts.size()).stream().filter(later -> later.tag.equals(attempt.tag))
-                    .map(Attempt::startedAt).findFirst().orElse(Instant.MAX);
-            for (Trail.Entry entry : entries) {
-                if (attempt.saved != null || !isEvent(entry) || !entry.name().equals(attempt.tag)
-                        || claimed.contains(entry.seq()) || !entry.at().isBefore(next)) {
-                    continue;
-                }
-                if (!answeredIds.contains(request(entry)) && attempt.fits(entry)) {
-                    claimed.add(entry.seq());
-                    attempt.save(entry);
-                } else if (attempt.laterSave == null && !entry.at().isBefore(attempt.startedAt())) {
-                    attempt.laterSave = entry.at();
-                }
-            }
+        /** A server fault says more than a lost answer, and that more than a refusal, which can be the customer's input. */
+        int severity() {
+            return answer.status() >= 500 ? 2 : answer.status() == 0 ? 1 : 0;
         }
-    }
 
-    private Attempt start(String tag) {
-        Attempt attempt = new Attempt(tag);
-        attempts.add(attempt);
-        latest.put(tag, attempt);
-        return attempt;
-    }
-
-    private Attempt splitTail(Attempt saved) {
-        Attempt attempt = start(saved.tag);
-        attempt.entries.addAll(saved.tail);
-        saved.tail.clear();
-        return attempt;
-    }
-
-    private Attempt open(String tag, Instant at) {
-        Attempt attempt = latest.get(tag);
-        return attempt != null && Duration.between(attempt.lastAt(), at).compareTo(QUIET) <= 0 ? attempt : null;
-    }
-
-    private Attempt newestOpen(Instant at) {
-        for (int i = attempts.size() - 1; i >= 0; i--) {
-            if (attempts.get(i).saved == null && open(attempts.get(i).tag, at) == attempts.get(i)) {
-                return attempts.get(i);
-            }
+        String quoted() {
+            return step.label() == null ? is("change") ? "a field" : "a button" : "“" + step.label() + "”";
         }
-        return null;
-    }
 
-    /** The entries with each server event moved to just before the browser's answer to the same request. */
-    private List<Trail.Entry> besideTheirRequest(List<Trail.Entry> entries) {
-        Map<String, List<Trail.Entry>> events = new HashMap<>();
-        for (Trail.Entry entry : entries) {
-            if (isEvent(entry) && answeredIds.contains(request(entry))) {
-                events.computeIfAbsent(request(entry), id -> new ArrayList<>()).add(entry);
-            }
+        String says() {
+            return is("click") ? "Clicked " + quoted()
+                    : is("change") ? "Changed " + quoted()
+                    : is("event") ? "Saved by the server"
+                    : "An answer to " + quoted() + ", whose click was not recorded";
         }
-        List<Trail.Entry> ordered = new ArrayList<>(entries.size());
-        for (Trail.Entry entry : entries) {
-            if (isResponse(entry) && events.containsKey(request(entry))) {
-                ordered.addAll(events.remove(request(entry)));
-            }
-            if (!isEvent(entry) || !answeredIds.contains(request(entry))) {
-                ordered.add(entry);
-            }
+
+        String note() {
+            return answer == null ? null
+                    : answer.status() == 0 ? "no answer reached the browser"
+                    : answer.status() >= 500 ? "the server failed with error " + answer.status()
+                    : answer.status() >= 400 ? "the server refused it with error " + answer.status()
+                    : "the server accepted it";
         }
-        return ordered;
-    }
 
-    private static String request(Trail.Entry entry) {
-        return entry.name() + " " + entry.requestId();
-    }
-
-    private static boolean isAction(Trail.Entry entry) {
-        return "click".equals(entry.kind()) || "change".equals(entry.kind());
-    }
-
-    private static boolean isResponse(Trail.Entry entry) {
-        return "response".equals(entry.kind());
-    }
-
-    private static boolean isEvent(Trail.Entry entry) {
-        return "event".equals(entry.kind());
-    }
-
-    private static boolean isFailure(Trail.Entry entry) {
-        return entry.status() != null && (entry.status() == 0 || entry.status() >= 400);
-    }
-
-    private static boolean isRefusal(Trail.Entry entry) {
-        return entry.status() != null && entry.status() >= 400 && entry.status() < 500;
-    }
-
-    static String failureReason(int status) {
-        return status == 0 ? "the request never reached the server"
-                : status < 500 ? "the server refused it with error " + status
-                : "the server failed with error " + status;
-    }
-
-    private static String quoted(Trail.Entry entry) {
-        boolean click = "click".equals(entry.kind());
-        return entry.label() == null ? (click ? "a button" : "a field") : quote(entry.label());
-    }
-
-    private static String quote(String label) {
-        return "“" + label + "”";
-    }
-
-    private static String says(Trail.Entry entry) {
-        return ("click".equals(entry.kind()) ? "Clicked " : "Changed ") + quoted(entry);
+        JourneyAttempt.Beat toBeat(boolean tied) {
+            return new JourneyAttempt.Beat(says() + (is("event") && !tied ? ", not tied to a click" : ""),
+                    failed() ? "failed" : "done", is("event"), step.at(),
+                    answer == null ? step.requestId() : answer.requestId(), note());
+        }
     }
 
     private static final class Attempt {
 
-        final String tag;
-        final List<Trail.Entry> entries = new ArrayList<>();
-        /** Clicks after the save that have had no answer. */
-        final List<Trail.Entry> tail = new ArrayList<>();
-        Trail.Entry saved;
-        Instant laterSave;
-        int missing;
+        private final String tag;
+        private final List<Trail.Entry> entries = new ArrayList<>();
+        private final List<Row> rows = new ArrayList<>();
 
         Attempt(String tag) {
             this.tag = tag;
         }
 
-        void save(Trail.Entry event) {
-            saved = event;
-            entries.add(event);
-        }
-
-        Instant startedAt() {
-            return entries.getFirst().at();
-        }
-
         Instant lastAt() {
-            return tail.isEmpty() ? entries.getLast().at() : tail.getLast().at();
+            return entries.getLast().at();
         }
 
-        /** Whether a save without a matching request id can belong here, going by time. */
-        boolean fits(Trail.Entry event) {
-            Reading reading = new Reading(entries);
-            if (reading.clicked == null) {
-                return false;
+        void add(Trail.Entry entry) {
+            entries.add(entry);
+            if (!"response".equals(entry.kind())) {
+                rows.add(new Row(entry));
+                return;
             }
-            Beat failed = reading.failed;
-            if (failed != null && failed.answer.status() != 0 && (reading.answered || !failed.says.equals(reading.clicked.says))) {
-                return false;
-            }
-            Beat accepted = reading.accepted;
-            boolean otherRequest = accepted != null && event.requestId() != null && accepted.answer.requestId() != null;
-            if (reading.answered && failed == null && otherRequest) {
-                return false;
-            }
-            Duration window = accepted != null && !otherRequest ? QUIET : LOST_ANSWER;
-            return !event.at().isBefore(reading.clicked.at.minus(LOST_ANSWER)) && !event.at().isAfter(lastAt().plus(window));
+            rows.reversed().stream()
+                    .filter(row -> row.is("click") && row.answer == null && Objects.equals(row.step.label(), entry.label()))
+                    .findFirst().orElseGet(() -> {
+                        rows.add(new Row(entry));
+                        return rows.getLast();
+                    }).answer = entry;
         }
 
-        JourneyAttempt toResult(Instant now) {
-            int beforeTail = new Reading(entries).beats.size();
-            List<Trail.Entry> all = new ArrayList<>(entries);
-            all.addAll(tail);
-            Reading reading = new Reading(all);
-            Beat failed = reading.failed;
-            String outcome = saved != null ? "completed"
-                    : failed != null ? "failed"
-                    : Duration.between(lastAt(), now).compareTo(QUIET) <= 0 ? "in-progress"
-                    : reading.answered ? "not-saved" : "abandoned";
-            Beat about = failed != null ? failed : reading.clicked != null ? reading.clicked : reading.beats.getLast();
-            int tries = reading.beats.stream().filter(beat -> beat.says.equals(about.says)).mapToInt(beat -> beat.tries).sum();
-            List<JourneyAttempt.Beat> shown = new ArrayList<>(reading.beats.stream().map(Beat::toResult).toList());
-            shown.add(saved != null ? Math.min(beforeTail, shown.size()) : shown.size(),
-                    new JourneyAttempt.Beat("Saved by the server", saved != null ? "done" : "todo", true,
-                            saved != null ? saved.at() : null, 1, saved != null ? saved.requestId() : null, null));
-            return new JourneyAttempt(tag, Names.title(tag), outcome, about.quoted, about.says, about.at, tries,
-                    startedAt(), lastAt(), about.answer == null ? null : about.answer.requestId(),
-                    failed == null ? null : new JourneyAttempt.Failure(failed.answer.status(), failed.answer.requestId(), failureReason(failed.answer.status())),
-                    reading.accepted == null ? null : reading.accepted.quoted,
-                    laterSave, missing, all.stream().map(Trail.Entry::seq).filter(Objects::nonNull).distinct().toList(), shown);
-        }
-    }
+        JourneyAttempt toResult(List<Trail.Entry> gaps, Instant now) {
+            List<Row> saves = rows.stream().filter(row -> row.is("event")).toList();
+            List<Row> saved = rows.stream().filter(row -> row.answer != null && row.answer.requestId() != null
+                    && saves.stream().anyMatch(save -> row.answer.requestId().equals(save.step.requestId()))).toList();
+            List<Row> failures = rows.stream().filter(Row::failed).toList();
+            List<Row> accepted = rows.stream().filter(Row::accepted).toList();
+            List<Row> after = saved.isEmpty() ? rows : rows.subList(rows.indexOf(saved.getLast()) + 1, rows.size());
+            // A failure is open until the same step is accepted later. The save settles what came before it.
+            List<Row> open = failures.stream().filter(row -> after.contains(row) && accepted.stream()
+                    .noneMatch(later -> rows.indexOf(later) > rows.indexOf(row) && later.says().equals(row.says()))).toList();
+            boolean again = after.stream().anyMatch(row -> row.accepted() && saved.stream().anyMatch(save -> save.says().equals(row.says())));
 
-    /** What some entries of one attempt say, in order. */
-    private static final class Reading {
-
-        final List<Beat> beats = new ArrayList<>();
-        /** The latest click. */
-        Beat clicked;
-        /** The step that failed and did not work later. */
-        Beat failed;
-        /** The latest step the server accepted. */
-        Beat accepted;
-        /** Whether the latest click has an answer. */
-        boolean answered;
-
-        Reading(List<Trail.Entry> entries) {
-            for (Trail.Entry entry : entries) {
-                if (isAction(entry)) {
-                    onAction(entry);
-                } else if (isResponse(entry) && clicked != null) {
-                    onAnswer(entry);
-                }
-            }
-        }
-
-        private void onAction(Trail.Entry entry) {
-            if (beats.isEmpty() || !beats.getLast().says.equals(says(entry))) {
-                beats.add(new Beat(entry));
+            String says;
+            String outcome;
+            if (!open.isEmpty()) {
+                outcome = "failed";
+                says = (saved.isEmpty() ? "" : "saved, then ") + "failed at " + worst(open).quoted();
+            } else if (!saved.isEmpty()) {
+                outcome = again ? "not-saved" : "completed";
+                says = (again ? "saved, then accepted again with no save of that" : "completed")
+                        + (failures.isEmpty() ? "" : ", with a failure at " + worst(failures).quoted());
+            } else if (!saves.isEmpty() || !accepted.isEmpty()) {
+                outcome = "not-saved";
+                says = (failures.isEmpty() ? "" : "failed at " + worst(failures).quoted() + ", then ")
+                        + (saves.isEmpty() ? "accepted, but no save was recorded" : "saved by the server, but not tied to a click");
+            } else if (Duration.between(lastAt(), now).compareTo(QUIET) <= 0) {
+                outcome = "in-progress";
+                says = "in progress";
             } else {
-                beats.getLast().tries++;
-                beats.getLast().at = entry.at();
+                outcome = "abandoned";
+                says = "stopped after " + rows.getLast().quoted();
             }
-            if ("click".equals(entry.kind())) {
-                clicked = beats.getLast();
-                answered = false;
+            String tone = "completed".equals(outcome) ? "ok" : !open.isEmpty() && worst(open).severity() > 0 ? "fail" : "unclear";
+            List<JourneyAttempt.Beat> beats = new ArrayList<>(rows.stream().map(row -> row.toBeat(saved.stream()
+                    .anyMatch(tied -> tied.answer.requestId().equals(row.step.requestId())))).toList());
+            if (saves.isEmpty()) {
+                beats.add(new JourneyAttempt.Beat("Saved by the server", "todo", true, null, null, null));
             }
+            int missing = gaps.stream().filter(gap -> !gap.at().isBefore(entries.getFirst().at()) && !gap.at().isAfter(lastAt()))
+                    .mapToInt(Trail.Entry::missing).sum();
+            return new JourneyAttempt(tag, Names.title(tag), outcome, Names.title(tag) + ": " + says + ".", tone,
+                    entries.getFirst().at(), lastAt(), missing, entries.stream().map(Trail.Entry::seq).toList(), beats);
         }
 
-        private void onAnswer(Trail.Entry entry) {
-            Beat beat = entry.label() == null ? clicked : beats.reversed().stream()
-                    .filter(earlier -> earlier.says.equals("Clicked " + quote(entry.label()))).findFirst().orElse(clicked);
-            beat.answer = entry;
-            answered |= beat == clicked;
-            if (isFailure(entry)) {
-                // A refusal of another step never takes the place of a server fault.
-                if (failed == null || failed == beat || !isRefusal(entry) || isRefusal(failed.answer)) {
-                    failed = beat;
-                }
-            } else {
-                accepted = beat;
-                // Two buttons without a label cannot be told apart, so one never clears the other.
-                if (failed != null && !failed.quoted.equals("a button") && failed.says.equals(beat.says)) {
-                    failed = null;
-                }
-            }
-        }
-    }
-
-    private static final class Beat {
-
-        final String says;
-        final String quoted;
-        Instant at;
-        int tries = 1;
-        Trail.Entry answer;
-
-        Beat(Trail.Entry entry) {
-            this.says = says(entry);
-            this.quoted = quoted(entry);
-            this.at = entry.at();
-        }
-
-        JourneyAttempt.Beat toResult() {
-            String error = answer != null && isFailure(answer) ? failureReason(answer.status()) : null;
-            return new JourneyAttempt.Beat(says, error == null ? "done" : "failed", false, at, tries,
-                    answer == null ? null : answer.requestId(), error);
+        /** The worst failure, the latest of equals. */
+        private static Row worst(List<Row> failures) {
+            return failures.stream().max(Comparator.comparingInt(Row::severity)
+                    .thenComparing(failures::indexOf)).orElseThrow();
         }
     }
 }

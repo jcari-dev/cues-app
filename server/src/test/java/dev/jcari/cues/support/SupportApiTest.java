@@ -26,7 +26,7 @@ class SupportApiTest extends IntegrationTest {
                         view(1, "/account/plan"),
                         click(2, "cancel-subscription", "Cancel subscription"),
                         click(4, "cancel-confirm", "Confirm cancellation"),
-                        response(5, "cancel-confirm", 500, "req_8f2a"))));
+                        response(5, "cancel-confirm", "Confirm cancellation", 500, "req_8f2a"))));
     }
 
     @Test
@@ -70,11 +70,9 @@ class SupportApiTest extends IntegrationTest {
     }
 
     @Test
-    void searchAndProblemFiltersNarrowTheTimeline() throws Exception {
-        mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").param("q", "confirm").with(httpBasic(REP, REP_PASSWORD)))
-                .andExpect(jsonPath("$.entries.length()").value(2));
-        mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/trail").param("problems", "true").with(httpBasic(REP, REP_PASSWORD)))
-                .andExpect(jsonPath("$.entries.length()").value(2));
+    void anotherSiteCannotMakeARepsBrowserReadOrWriteATrail() throws Exception {
+        mvc.perform(get("/api/support/accounts/" + ACCOUNT + "/record").header("Sec-Fetch-Site", "cross-site").with(httpBasic(REP, REP_PASSWORD)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -83,11 +81,11 @@ class SupportApiTest extends IntegrationTest {
             mvc.perform(post("/v1/steps").header("Origin", ORIGIN).contentType(MediaType.TEXT_PLAIN)
                     .content(batch(account, "visit-" + account,
                             click(1, "alert-pay", "Pay now"),
-                            response(2, "alert-pay", 503, "req_pay"),
+                            response(2, "alert-pay", "Pay now", 503, "req_pay"),
                             click(3, "alert-save", "Save card"),
-                            response(4, "alert-save", 0, "req_save"),
+                            response(4, "alert-save", "Save card", 0, "req_save"),
                             click(5, "alert-refused", "Apply code"),
-                            response(6, "alert-refused", 422, "req_code"))));
+                            response(6, "alert-refused", "Apply code", 422, "req_code"))));
         }
 
         mvc.perform(get("/api/support/alerts")).andExpect(status().isUnauthorized());

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 class RateLimiter {
 
     static final int BATCHES_PER_MINUTE = 120;
-    static final int STEPS_PER_DAY = 2000;
+    static final int STEPS_PER_DAY = 10_000;
 
     private final Window batches = new Window(60_000, BATCHES_PER_MINUTE);
     private final Window steps = new Window(86_400_000, STEPS_PER_DAY);
@@ -47,7 +47,13 @@ class RateLimiter {
                     current = now / millis;
                 }
             }
-            return counts.merge(key, count, Integer::sum) <= limit;
+            // Only what is let through counts, so refused retries never use up the limit.
+            boolean[] allowed = new boolean[1];
+            counts.compute(key, (k, used) -> {
+                allowed[0] = (used == null ? 0 : used) + count <= limit;
+                return allowed[0] ? (used == null ? 0 : used) + count : used;
+            });
+            return allowed[0];
         }
     }
 }

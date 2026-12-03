@@ -28,7 +28,7 @@ class SummaryTest {
     }
 
     private Summary summary() {
-        return Summary.of("4812", steps, Gap.find(steps), INTACT, UTC, List.of());
+        return Summary.of("4812", steps, List.of(), Gap.find(steps, Instant.EPOCH), INTACT, UTC, List.of());
     }
 
     @Test
@@ -56,7 +56,7 @@ class SummaryTest {
         add(Kind.CLICK, "cancel-confirm", null, null, 1);
         add(Kind.RESPONSE, "cancel-confirm", null, 200, 2);
 
-        Summary summary = Summary.of("4812", steps, List.of(),
+        Summary summary = Summary.of("4812", steps, List.of(), List.of(),
                 new ChainCheck(false, 1, 2L, "Step 2 was changed after it was recorded."), UTC, List.of());
 
         assertEquals("fail", summary.tone());

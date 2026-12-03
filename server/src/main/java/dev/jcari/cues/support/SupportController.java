@@ -64,11 +64,9 @@ class SupportController {
             @PathVariable String account,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "false") boolean problems,
             @RequestParam(defaultValue = "UTC") String tz,
             Principal rep) {
-        return trails.trail(query(account, from, to, q, problems, tz), rep.getName());
+        return trails.trail(query(account, from, to, tz), rep.getName());
     }
 
     /** Keeps the trail of an account with an open dispute from being deleted by retention. */
@@ -86,7 +84,7 @@ class SupportController {
 
     /**
      * The same trail as a plain-text record for a dispute: every step in the range, failures
-     * included, whatever the search or filters on screen.
+     * included.
      */
     @GetMapping("/accounts/{account}/record")
     ResponseEntity<String> record(
@@ -95,7 +93,7 @@ class SupportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "UTC") String tz,
             Principal rep) {
-        TrailService.TrailQuery query = query(account, from, to, null, false, tz);
+        TrailService.TrailQuery query = query(account, from, to, tz);
         String text = DisputeRecord.text(trails.record(query, rep.getName()), query.zone(), clock.instant(), rep.getName());
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8))
@@ -104,7 +102,7 @@ class SupportController {
                 .body(text);
     }
 
-    private static TrailService.TrailQuery query(String account, LocalDate from, LocalDate to, String q, boolean problems, String tz) {
+    private static TrailService.TrailQuery query(String account, LocalDate from, LocalDate to, String tz) {
         ZoneId zone = zone(tz);
         LocalDate last = to != null ? to : LocalDate.now(zone);
         LocalDate first = from != null ? from : last.minusDays(DEFAULT_DAYS - 1L);
@@ -116,7 +114,7 @@ class SupportController {
         }
         return new TrailService.TrailQuery(account,
                 first.atStartOfDay(zone).toInstant(), last.plusDays(1).atStartOfDay(zone).toInstant(),
-                q, problems, zone);
+                zone);
     }
 
     private static ZoneId zone(String tz) {

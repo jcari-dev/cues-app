@@ -4,94 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cues support console preview</title>
-  <link rel="stylesheet" href="console.css">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tour.css">
+  <script src="recorded.js" defer></script>
+  <script src="console.js" defer></script>
 </head>
 <body>
-  <div class="preview">
-    <span><b>Preview</b> of the full Cues support console, with sample data. Everything here works in your browser.</span>
-    <a href="index.html">Back to the live demo</a>
-  </div>
-
-  <header class="topbar">
-    <div class="brand"><span class="mark" aria-hidden="true"></span>Cues <span class="product">Support Console</span></div>
-    <form id="lookup" class="lookup" autocomplete="off">
-      <label class="visually-hidden" for="lookup-input">Account ID</label>
-      <input id="lookup-input" type="search" placeholder="Look up an account, e.g. 4812">
-    </form>
-    <div class="rep"><span class="avatar" aria-hidden="true">D</span><span>Dana, Support</span></div>
-  </header>
-
-  <div class="layout">
-    <nav class="rail" aria-label="Accounts and alerts">
-      <section>
-        <h2 class="rail-title">Needs attention</h2>
-        <ul id="alerts" class="alerts"></ul>
-      </section>
-      <section>
-        <h2 class="rail-title">Recent accounts</h2>
-        <ul id="recent" class="recent"></ul>
-      </section>
-    </nav>
-
-    <main class="main">
-      <p id="not-found" class="not-found" role="alert" hidden></p>
-
-      <div class="head">
-        <div>
-          <h1 id="title"></h1>
-          <p id="subtitle" class="meta"></p>
-        </div>
-        <div class="head-actions">
-          <button id="hold" class="button" type="button" title="While a trail is on hold, its old steps are not deleted."></button>
-          <button id="copy" class="button" type="button">Copy for ticket</button>
-          <button id="export" class="button button-primary" type="button" title="Every step, failures included, with the seal check. Neutral, for either side of a dispute.">Download record</button>
-        </div>
-      </div>
-
-      <section id="verdict" class="verdict" aria-live="polite">
-        <span id="verdict-icon" class="verdict-icon" aria-hidden="true"></span>
-        <div>
-          <p class="overline">What happened</p>
-          <h2 id="verdict-title"></h2>
-          <p id="verdict-detail" class="meta"></p>
-        </div>
-      </section>
-
-      <section aria-labelledby="journeys-title">
-        <div class="section-head">
-          <h2 id="journeys-title">Journeys</h2>
-          <button id="show-all" class="chip" type="button" aria-pressed="true">All activity</button>
-        </div>
-        <div id="journeys" class="journeys"></div>
-      </section>
-
-      <div class="columns">
-        <section class="panel" aria-labelledby="timeline-title">
-          <div class="panel-head">
-            <h2 id="timeline-title">Timeline</h2>
-            <p id="timeline-scope" class="meta"></p>
-          </div>
-          <ol id="timeline" class="timeline"></ol>
-        </section>
-
-        <aside class="side">
-          <section class="panel" aria-labelledby="seal-title">
-            <div class="panel-head"><h2 id="seal-title">Record seal</h2></div>
-            <div class="panel-body">
-              <p id="seal" class="seal"></p>
-              <p class="meta small">Every step is chained with SHA-256. Editing any step breaks the seal from that point on.</p>
-            </div>
-          </section>
-
-        </aside>
-      </div>
-    </main>
-  </div>
-
-  <div id="toast" class="toast" role="status" hidden></div>
-
-  <script src="sample-data.js"></script>
-  <script src="tour.js"></script>
-  <script src="console.js"></script>
+  <p class="preview"><span>The real support page, showing <b>sample accounts</b> answered by a real Cues server.</span>
+    <a href="index.html">Back to the live demo</a></p>
 </body>
 </html>

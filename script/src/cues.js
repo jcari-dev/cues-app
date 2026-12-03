@@ -1,59 +1,21 @@
-/*! cues v1.0.0 | Apache-2.0 | https://github.com/jcari-dev/cues */
+/*! cues v0.1.0 | Apache-2.0 | https://github.com/jcari-dev/cues */
 (function (global) {
   'use strict';
 
-  var VERSION = '1.0.0';
   var FLUSH_MS = 5000;
   var MAX_BATCH = 50;
   var MAX_QUEUE = 500;
   var ACTION_WINDOW_MS = 2000;
-  var RETRY_MS = [2000, 4000, 8000];
-  var MIN_DIGITS = 6;
+  var MAX_WAIT_MS = 30000;
+  // Longer text is cut before sending. The server cleans it.
+  var MAX_TEXT = 200;
   var TAG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
   var FIELD = /^(INPUT|SELECT|TEXTAREA)$/;
   var BUTTONS = 'button,a[href],summary,[role="button"],input[type="button"],input[type="submit"],input[type="reset"],input[type="image"]';
+  var BUTTON_TYPE = /^(button|submit|reset|image)$/;
   var VALUE_ROLE = /^(combobox|radio|option|checkbox|switch|menuitemradio|menuitemcheckbox)$/;
-  var EDITABLE = '[contenteditable]:not([contenteditable="false"])';
+  var HOLDS_VALUE = 'select,textarea,output,[contenteditable]:not([contenteditable="false"])';
   var CHOICE = /^(radio|checkbox)$/;
-  var UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-  var CONTROL = /[\u0000-\u001f\u007f]/g;
-
-  function countDigits(text) {
-    var digits = text.match(/\d/g);
-    return digits ? digits.length : 0;
-  }
-
-  function truncate(text, max) {
-    var chars = Array.from(text);
-    return chars.length > max ? chars.slice(0, max).join('').trim() : text;
-  }
-
-  /** Keeps only the path and masks segments that look personal. Mirrors the server's Sanitizer. */
-  function cleanPath(raw) {
-    var path = String(raw == null ? '' : raw).replace(CONTROL, '').split(/[?#]/)[0];
-    var out = path.split('/').filter(function (segment) {
-      return segment.trim() !== '';
-    }).map(function (segment) {
-      var lower = segment.trim().toLowerCase();
-      if (lower.indexOf('@') >= 0 || lower.indexOf('%40') >= 0) return ':email';
-      if (UUID.test(segment)) return ':id';
-      if (countDigits(segment) >= MIN_DIGITS) return ':num';
-      return segment.trim();
-    });
-    return out.length ? truncate('/' + out.join('/'), 200) : '/';
-  }
-
-  /** Cleans button text: no emails, no long numbers, at most 80 characters. */
-  function cleanLabel(raw) {
-    if (raw == null) return undefined;
-    var text = String(raw).replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()
-      .replace(/[^\s@]+@[^\s@]+/g, '[email]')
-      .replace(/\d[\d .-]*\d/g, function (run) {
-        return countDigits(run) >= MIN_DIGITS ? '[number]' : run;
-      });
-    text = truncate(text, 80);
-    return text === '' ? undefined : text;
-  }
 
   function randomId(length) {
     var alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -88,7 +50,7 @@
     var n = 0;
     var queue = [];
     var timer = null;
-    var attempt = 0;
+    var wait = 0;
     var sending = false;
     var stopped = false;
 
@@ -101,10 +63,9 @@
       step.n = n;
       step.id = randomId(10);
       step.t = now();
-      queue.push(step);
-      if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE);
+      queue = queue.concat(step).slice(-MAX_QUEUE);
       log('step', step);
-      if (urgent) flush(); else schedule(FLUSH_MS);
+      if (urgent && !wait) flush(); else schedule(FLUSH_MS);
     }
 
     function body(steps) {
@@ -122,38 +83,25 @@
       }
       if (sending) return;
       var batch = queue.slice(0, MAX_BATCH);
-      var from = queue;
+      var used = token;
       sending = true;
       transport.post(endpoint, body(batch)).then(function (status) {
         sending = false;
-        if (from === queue) handle(status, batch.length); else flush();
-      });
-    }
-
-    function handle(status, count) {
-      if (status === 401) {
-        stopped = true;
-        log('Token refused or expired. Call cues.setToken(freshToken).');
-        return;
-      }
-      if (status === 403) {
-        stopped = true;
-        log("Site not allowed. Add it to the Cues server's CUES_ALLOWED_ORIGINS.");
-        return;
-      }
-      if (status === 0 || status === 429 || status >= 500) {
-        if (attempt < RETRY_MS.length) {
-          schedule(RETRY_MS[attempt]);
-          attempt += 1;
-          return;
+        if (status === 401 && used === token) {
+          stopped = true;
+          log('Token refused or expired. Call cues.setToken(freshToken).');
+        } else if (status === 0 || status === 429 || status >= 500) {
+          wait = Math.min(wait * 2 || 2000, MAX_WAIT_MS);
+          log('No answer from Cues. Is this site in CUES_ALLOWED_ORIGINS? Trying again in ' + wait / 1000 + ' s.');
+          if (timer !== null) { clearTimer(timer); timer = null; }
+          schedule(wait);
+        } else {
+          if (status >= 400) log('Batch refused (' + status + '). Check for invalid tags.');
+          wait = 0;
+          if (status !== 401) queue = queue.filter(function (step) { return batch.indexOf(step) < 0; });
+          if (queue.length) schedule(used === token ? FLUSH_MS : 0);
         }
-        log('Cues server unreachable. Dropped ' + count + ' steps; they show as a gap.');
-      } else if (status >= 400) {
-        log('Batch refused (' + status + '). Check for invalid tags.');
-      }
-      attempt = 0;
-      queue.splice(0, count);
-      if (queue.length) schedule(FLUSH_MS);
+      });
     }
 
     return {
@@ -166,10 +114,11 @@
         owner = account || owner;
         token = next;
         stopped = false;
-        attempt = 0;
+        wait = 0;
         if (timer !== null) { clearTimer(timer); timer = null; }
         schedule(0);
       },
+      visit: function () { return visit; },
       pending: function () { return queue.length; }
     };
   }
@@ -196,9 +145,9 @@
    */
   function clickLabel(target) {
     if (target.getAttribute('aria-label')) return target.getAttribute('aria-label');
-    if (target.tagName === 'INPUT') return target.value;
-    return VALUE_ROLE.test(target.getAttribute('role')) || target.tagName.indexOf('-') > 0 || target.isContentEditable
-      || target.querySelector(EDITABLE) ? null : target.innerText;
+    if (target.tagName === 'INPUT') return BUTTON_TYPE.test(target.type) ? target.value : null;
+    return VALUE_ROLE.test(target.getAttribute('role')) || target.getAttribute('aria-haspopup') === 'listbox'
+      || target.tagName.indexOf('-') > 0 || target.isContentEditable || target.querySelector(HOLDS_VALUE) ? null : target.innerText;
   }
 
   /**
@@ -214,15 +163,16 @@
     }
     if (field.getAttribute('aria-label')) return field.getAttribute('aria-label');
     var label = field.labels && field.labels[0];
-    return label && !label.querySelector('select,textarea,output,' + EDITABLE) ? label.innerText : null;
+    return label && !label.querySelector(HOLDS_VALUE) ? label.innerText : null;
   }
 
   function install() {
+    if (global.cues && global.cues.track) return;
     var script = global.document.currentScript;
     var data = (script && script.dataset) || {};
     var debug = 'debug' in data;
     var log = debug ? function () { global.console.debug.apply(global.console, ['[cues]'].concat([].slice.call(arguments))); } : function () {};
-    var api = { version: VERSION, track: function () {}, setToken: function () {}, flush: function () {} };
+    var api = { track: function () {}, setToken: function () {}, flush: function () {} };
     global.cues = api;
 
     if (!data.api) {
@@ -261,7 +211,7 @@
 
     var lastPath = null;
     function view() {
-      var path = cleanPath(global.location.pathname);
+      var path = global.location.pathname.slice(0, MAX_TEXT);
       if (path === lastPath) return;
       lastPath = path;
       recorder.push({ kind: 'view', name: path });
@@ -273,36 +223,51 @@
         log('Ignored tag "' + tag + '": use lowercase letters, digits, ".", "_" or "-".');
         return;
       }
-      label = cleanLabel(label);
-      if (!kind) lastAction = { tag: tag, label: label, at: Date.now() };
+      label = label ? String(label).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT) : undefined;
+      if (!kind) lastAction = { tag: tag, label: label, at: Date.now(), visit: recorder.visit() };
       recorder.push({ kind: kind || 'click', name: tag, label: label });
     }
 
-    /** A request started within 2 seconds of a tagged click, that changes data, belongs to that click. */
+    /** Whether a request goes to the app itself. Third parties, such as analytics, say nothing about a click. */
+    function isOwn(url) {
+      var host = new URL(url, global.location.href).hostname;
+      function site(name) { return name.split('.').slice(-2).join('.'); }
+      return site(host) === site(global.location.hostname) || (data.hosts || '').split(/[\s,]+/).indexOf(host) >= 0;
+    }
+
+    /** A request to the app that changes data, started within 2 seconds of a tagged click, belongs to that click. */
     function takeAction(input, init) {
       if (!lastAction || Date.now() - lastAction.at > ACTION_WINDOW_MS) return null;
       var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      if (method === 'GET' || method === 'HEAD') return null;
-      var url = typeof input === 'string' ? input : (input && input.url) || String(input);
-      if (url.indexOf(endpoint) === 0) return null;
+      try {
+        if (method === 'GET' || method === 'HEAD' || !isOwn((input && input.url) || String(input))) return null;
+      } catch (e) {
+        return null; // Not a valid address. The browser's own error follows.
+      }
       var taken = lastAction;
       lastAction = null;
       return taken;
     }
 
     function answered(click, status, req) {
-      recorder.push({ kind: 'response', name: click.tag, label: click.label, status: status, req: req || undefined }, status === 0 || status >= 400);
+      if (click.visit !== recorder.visit()) return;
+      // An expired session is often renewed and the request sent again: that answer counts too.
+      if (status === 401 && !lastAction) lastAction = click;
+      recorder.push({ kind: 'response', name: click.tag, label: click.label, status: Math.min(status, 599), req: req || undefined }, status === 0 || status >= 400);
     }
 
     if (nativeFetch) {
       global.fetch = function (input, init) {
         var click = takeAction(input, init);
         var request = nativeFetch(input, init);
-        if (click) {
-          request.then(function (r) { answered(click, r.status, r.headers.get('x-request-id')); },
-            function (e) { if (!e || e.name !== 'AbortError') answered(click, 0); });
-        }
-        return request;
+        return click ? request.then(function (response) {
+          if (response.status) answered(click, response.status, response.headers && response.headers.get('x-request-id'));
+          return response;
+        }, function (error) {
+          // A cancelled request says nothing about the server.
+          if (error && /^(TypeError|TimeoutError)$/.test(error.name)) answered(click, 0);
+          throw error;
+        }) : request;
       };
     }
 
@@ -319,8 +284,7 @@
         var request = this;
         var click = request.cuesRequest && takeAction(request.cuesRequest.url, request.cuesRequest);
         if (click) {
-          // Once per send, so a reused request never answers for an earlier click. A cancelled
-          // request says nothing about the server.
+          // Once per send, so a reused request never answers for an earlier click.
           var aborted = false;
           request.addEventListener('abort', function () { aborted = true; }, { once: true });
           request.addEventListener('loadend', function () {
@@ -359,14 +323,20 @@
     });
 
     api.track = function (tag, label) { action(tag, label); };
-    api.setToken = recorder.setToken;
+    api.setToken = function (token) {
+      var visit = recorder.visit();
+      recorder.setToken(token);
+      if (recorder.visit() === visit) return;
+      lastAction = lastPath = null;
+      view();
+    };
     api.flush = function () { recorder.flush(); };
     view();
   }
 
   if (typeof module === 'object' && module.exports) {
     module.exports = {
-      VERSION: VERSION, cleanPath: cleanPath, cleanLabel: cleanLabel, createRecorder: createRecorder,
+      createRecorder: createRecorder,
       clickTarget: clickTarget, clickLabel: clickLabel, fieldLabel: fieldLabel
     };
   } else if (global.document) {

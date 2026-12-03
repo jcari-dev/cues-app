@@ -4,10 +4,9 @@
 // up the account, opens the journey that never finished and replies. It starts only from its
 // button, then plays on by itself with time to read each step. Next skips ahead; Back shows an
 // earlier step and waits for Next. A click anywhere else ends it.
-// Links with an account in the address (console.html#4812) skip the tour. Loaded before
-// console.js, which adds the account to the address once it renders.
+// Links with an account in the address (console.html?account=demo-4812) skip the tour.
 (function () {
-  if (location.hash) return;
+  if (location.search) return;
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const cursor = document.createElement('div');
@@ -22,7 +21,7 @@
   const [back, next] = box.getElementsByTagName('button');
   const start = document.createElement('button');
   start.type = 'button';
-  start.className = 'tour-caption tour-start';
+  start.className = 'tour-start';
   start.textContent = '▶ Watch the tour';
   document.body.append(start);
 
@@ -38,16 +37,15 @@
     {
       says: 'An email arrives: “I cancelled my plan. Why was I charged $14.99?” The rep looks up the account.',
       run: async () => {
-        const input = $('lookup-input');
-        input.value = '7350';
-        $('lookup').requestSubmit();
+        const input = $('account');
         await aim(input);
         input.value = '';
-        for (const digit of '4812') {
+        for (const digit of 'demo-4812') {
           input.value += digit;
-          await sleep(140);
+          await sleep(90);
         }
         $('lookup').requestSubmit();
+        await sleep(600);
       }
     },
     {
@@ -57,19 +55,16 @@
     {
       says: 'They sent the exit survey, thought that was the end, and the final Confirm was never recorded. So the plan renewed.',
       run: async () => {
-        const stopped = document.querySelector('.journey[data-outcome="abandoned"]');
-        await aim(stopped);
-        stopped.click();
-        await aim(document.querySelector('.story'));
+        await aim(document.querySelector('.story[data-outcome="abandoned"]'));
       }
     },
     {
-      says: 'The rep replies: “On Nov 18 you answered our exit survey, but the final Confirm step was never clicked, so the plan renewed on Nov 28. '
+      says: 'The rep replies: “You answered our exit survey, but the final Confirm step never reached us, so the plan renewed. '
         + 'I’ve cancelled it now and refunded the $14.99.” Answered in a minute.',
       run: async () => {}
     }
   ];
-  steps[0].at = () => $('lookup-input');
+  steps[0].at = () => $('account');
   steps[1].at = () => $('verdict');
   steps[2].at = steps[3].at = () => document.querySelector('.story');
   let shown = -1;

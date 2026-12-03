@@ -29,7 +29,7 @@ class JourneyApiTest extends IntegrationTest {
                                 + ",\"kind\":\"change\",\"name\":\"cancel-subscription\",\"label\":\"Reason for jo@example.com\"}",
                         click(4, "cancel-subscription", "Submit"),
                         click(5, "cancel-subscription", "Confirm cancellation"),
-                        response(6, "cancel-subscription", 500, "req_77"))))
+                        response(6, "cancel-subscription", "Confirm cancellation", 500, "req_77"))))
                 .andExpect(status().is2xxSuccessful());
 
         mvc.perform(get("/api/support/accounts/" + account + "/trail").with(httpBasic(REP, REP_PASSWORD)))
@@ -37,7 +37,7 @@ class JourneyApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.journeys.length()").value(1))
                 .andExpect(jsonPath("$.journeys[0].name").value("Cancel subscription"))
                 .andExpect(jsonPath("$.journeys[0].outcome").value("failed"))
-                .andExpect(jsonPath("$.journeys[0].failure.requestId").value("req_77"))
+                .andExpect(jsonPath("$.journeys[0].beats[3].requestId").value("req_77"))
                 .andExpect(jsonPath("$.journeys[0].beats[3].state").value("failed"))
                 .andExpect(jsonPath("$.journeys[0].beats[4].state").value("todo"))
                 .andExpect(jsonPath("$.journeys[0].seqs.length()").value(5))
@@ -50,12 +50,11 @@ class JourneyApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("record-journey-1.txt")))
                 .andExpect(content().string(containsString("Cancel subscription: failed at “Confirm cancellation”.")))
-                .andExpect(content().string(containsString("The customer's browser reported a failure: the server failed with error 500.")))
                 .andExpect(content().string(containsString("Intact. ")))
                 .andExpect(content().string(containsString("| Customer's browser | Opened Subscription settings (/account/plan)")))
                 .andExpect(content().string(containsString("| Customer's browser | Changed the field \"Reason for [email]\" (cancel-subscription), value not recorded")))
                 .andExpect(content().string(containsString("| Customer's browser | Clicked \"Submit\" (cancel-subscription)")))
-                .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to cancel-subscription, request req_77")));
+                .andExpect(content().string(containsString("| Customer's browser | Server failed with error 500 to \"Confirm cancellation\" (cancel-subscription), request req_77")));
     }
 
     @Test

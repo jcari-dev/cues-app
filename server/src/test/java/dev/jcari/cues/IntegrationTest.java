@@ -61,8 +61,8 @@ public abstract class IntegrationTest {
                 + ",\"kind\":\"click\",\"name\":\"" + tag + "\",\"label\":\"" + label + "\"}";
     }
 
-    protected static String response(int n, String tag, int status, String requestId) {
+    protected static String response(int n, String tag, String label, int status, String requestId) {
         return "{\"n\":" + n + ",\"id\":\"step" + n + "x\",\"t\":" + System.currentTimeMillis()
-                + ",\"kind\":\"response\",\"name\":\"" + tag + "\",\"status\":" + status + ",\"req\":\"" + requestId + "\"}";
+                + ",\"kind\":\"response\",\"name\":\"" + tag + "\",\"label\":\"" + label + "\",\"status\":" + status + ",\"req\":\"" + requestId + "\"}";
     }
 }

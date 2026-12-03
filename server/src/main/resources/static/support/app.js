@@ -78,7 +78,7 @@
       case 'response': {
         const status = entry.status;
         const tone = status === 0 || status >= 500 ? 'fail' : status >= 400 ? 'hold' : 'ok';
-        const text = status === 0 ? 'Request never reached the server'
+        const text = status === 0 ? 'No answer reached the browser'
           : status >= 500 ? 'Server failed'
           : status >= 400 ? 'Server turned it down'
           : 'Server accepted it';
@@ -160,7 +160,7 @@
 
   function inAttempt(entry, attempt) {
     if (entry.seq !== null && entry.seq !== undefined) return attempt.seqs.includes(entry.seq);
-    return entry.type === 'gap' && attempt.missing > 0 && entry.at >= attempt.startedAt && entry.at <= attempt.endedAt;
+    return entry.type === 'gap' && attempt.missing > 0 && Date.parse(entry.at) >= Date.parse(attempt.startedAt) && Date.parse(entry.at) <= Date.parse(attempt.endedAt);
   }
 
   function segmentsFor(trail) {
@@ -193,7 +193,6 @@
 
   function beatRow(attempt, beat) {
     const notes = [];
-    if (beat.tries > 1) notes.push(`${beat.tries} times`);
     if (beat.server && beat.requestId) notes.push(el('code', null, beat.requestId));
     if (beat.state === 'todo') notes.push(attempt.outcome === 'in-progress' ? 'Not yet' : 'Not recorded');
     return el('li', { class: 'beat', 'data-state': beat.state },
@@ -203,8 +202,8 @@
         el('span', { class: 'beat-says' }, beat.says),
         notes.length ? el('span', { class: 'beat-note' }, notes.flatMap((n, i) => (i ? [' · ', n] : [n]))) : null,
         beat.server && beat.state === 'done' ? el('span', null, el('span', { class: 'tag tag-server' }, 'Server record')) : null,
-        beat.error ? el('span', { class: 'beat-error' },
-          capitalize(beat.error) + (beat.requestId ? ` · ${beat.requestId}` : '')) : null),
+        beat.state === 'failed' ? el('span', { class: 'beat-error' },
+          capitalize(beat.note) + (beat.requestId ? ` · ${beat.requestId}` : '')) : null),
       el('time', beat.at ? { dateTime: beat.at } : null, beat.at ? timeFormat.format(new Date(beat.at)) : ''));
   }
 
@@ -254,9 +253,12 @@
 
   function renderTimeline() {
     const trail = state.trail;
-    const filtering = state.q.trim() !== '' || state.problems;
+    const q = state.q.trim().toLowerCase();
+    const filtering = q !== '' || state.problems;
+    const matches = trail.entries.filter((entry) => (!state.problems || entry.problem)
+      && `${entry.name} ${entry.label || ''} ${entry.requestId || ''}`.toLowerCase().includes(q));
     const flat = filtering || state.all;
-    const rows = flat ? flatRows(trail.entries) : storyRows(trail);
+    const rows = flat ? flatRows(matches) : storyRows(trail);
     if (!rows.length) {
       rows.push(el('li', { class: 'none' },
         filtering ? 'No steps match. Clear the search or filters to see the whole trail.' : 'No steps in this range.'));
@@ -265,9 +267,9 @@
     els.timeline.dataset.view = flat ? 'flat' : 'story';
     const journeys = trail.journeys.length;
     els.count.textContent = filtering
-      ? `${trail.entries.length} of ${trail.total} entries match`
-      : state.all ? `${trail.total} entries`
-      : `${journeys} ${journeys === 1 ? 'journey' : 'journeys'} · ${trail.total} entries`;
+      ? `${matches.length} of ${trail.entries.length} entries match`
+      : state.all ? `${trail.entries.length} entries`
+      : `${journeys} ${journeys === 1 ? 'journey' : 'journeys'} · ${trail.entries.length} entries`;
     els.all.hidden = filtering;
   }
 
@@ -313,11 +315,10 @@
     const params = new URLSearchParams({ tz: zone });
     if (state.from) params.set('from', state.from);
     if (state.to) params.set('to', state.to);
-    els.record.href = `/api/support/accounts/${encodeURIComponent(state.account)}/record?${params}`;
-    if (state.q.trim()) params.set('q', state.q.trim());
-    if (state.problems) params.set('problems', 'true');
     const current = ++requestId;
     els.error.hidden = true;
+    // Never leave another customer on screen when a lookup fails.
+    if (!state.trail || state.trail.account !== state.account) els.result.hidden = true;
     els.submit.disabled = true;
     els.timeline.setAttribute('aria-busy', 'true');
     try {
@@ -327,6 +328,7 @@
       const body = await response.json().catch(() => ({}));
       if (current !== requestId) return;
       if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);
+      els.record.href = `/api/support/accounts/${encodeURIComponent(state.account)}/record?${params}`;
       render(body);
     } catch (error) {
       if (current !== requestId) return;
@@ -400,17 +402,15 @@
     load();
   });
 
-  let searchTimer;
   els.search.addEventListener('input', () => {
     state.q = els.search.value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(load, 250);
+    if (state.trail) renderTimeline();
   });
 
   els.problems.addEventListener('click', () => {
     state.problems = !state.problems;
     els.problems.setAttribute('aria-pressed', String(state.problems));
-    load();
+    if (state.trail) renderTimeline();
   });
 
   els.all.addEventListener('click', () => {

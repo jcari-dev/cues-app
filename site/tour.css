@@ -1,0 +1,13 @@
+.preview { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; padding: 8px 16px; background: #0f172a; color: #ffffff; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+.preview a { color: #99f6e4; }
+.tour-cursor { position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; transform: translate(70vw, 60vh);
+  transition: transform 0.75s cubic-bezier(0.45, 0, 0.2, 1); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3)); }
+.tour-box, .tour-start { position: fixed; left: 50%; bottom: 24px; z-index: 30; transform: translateX(-50%); border: 0; padding: 16px 20px; border-radius: 14px;
+  font: 600 15px/1.45 "Segoe UI", system-ui, sans-serif; color: #ffffff; background: #0f172a; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.25); }
+.tour-box { width: min(560px, calc(100vw - 32px)); box-sizing: border-box; }
+.tour-box p { margin: 0 0 12px; }
+.tour-nav { display: flex; align-items: center; gap: 8px; }
+.tour-nav span { margin-right: auto; font-size: 13px; opacity: 0.7; }
+.tour-nav button { border: 0; border-radius: 8px; padding: 6px 14px; font: inherit; color: #ffffff; background: rgba(255, 255, 255, 0.14); cursor: pointer; }
+.tour-start, .tour-nav button:last-child { background: #0f766e; cursor: pointer; }
+.tour-nav button:disabled { opacity: 0.4; cursor: default; }

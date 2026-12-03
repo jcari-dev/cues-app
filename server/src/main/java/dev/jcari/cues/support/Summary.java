@@ -6,9 +6,9 @@ import dev.jcari.cues.ledger.Step;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
 /**
  * The plain-language verdict at the top of the support view. It comes from fixed rules over the
@@ -19,6 +19,7 @@ import java.util.Optional;
  */
 public record Summary(String tone, String title, String detail, List<Fact> facts, String ticket) {
 
+    private static final int MAX_FACTS = 5;
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d 'at' h:mm:ss a", Locale.US);
 
     /** One yes/no line under the verdict. {@code state} is {@code yes}, {@code no} or {@code partly}. */
@@ -26,13 +27,13 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
     }
 
     /** The verdict speaks about the latest journey attempt. */
-    static Summary of(String account, List<Step> steps, List<Gap> gaps, ChainCheck chain, ZoneId zone,
-            List<JourneyAttempt> attempts) {
+    static Summary of(String account, List<Step> steps, List<Trail.Entry> events, List<Gap> gaps, ChainCheck chain,
+            ZoneId zone, List<JourneyAttempt> attempts) {
         List<Step> clicks = steps.stream().filter(step -> step.kind() == Kind.CLICK).toList();
         long errors = steps.stream().filter(Summary::isFailure).count();
         int missing = Gap.totalMissing(gaps);
 
-        Verdict verdict = attempts.isEmpty() ? verdict(steps) : journeyVerdict(attempts, zone);
+        Verdict verdict = attempts.isEmpty() ? verdict(steps, events, zone) : journeyVerdict(attempts, zone);
         String detail = verdict.detail;
         if (missing > 0) {
             detail += " " + plural(missing, "step is", "steps are") + " missing from this trail, so part of it is unknown.";
@@ -57,60 +58,41 @@ public record Summary(String tone, String title, String detail, List<Fact> facts
     }
 
     static boolean isFailure(Step step) {
-        return step.kind() == Kind.RESPONSE && step.status() != null && (step.status() == 0 || step.status() >= 500);
+        return step.kind() == Kind.RESPONSE && step.status() != null && step.status() >= 500;
     }
 
-    private static Verdict verdict(List<Step> steps) {
+    private static Verdict verdict(List<Step> steps, List<Trail.Entry> events, ZoneId zone) {
+        if (!events.isEmpty()) {
+            Trail.Entry latest = events.getLast();
+            return new Verdict("unclear", "No clicks were recorded in this period, only server records.",
+                    "Latest: " + (latest.label() != null ? latest.label() : Names.title(latest.name())) + " " + when(latest.at(), zone) + ".");
+        }
         return steps.isEmpty()
                 ? new Verdict("unclear", "No steps were recorded in this period.",
                         "Try a wider date range, or check that the page loads the Cues script.")
-                : steps.stream().anyMatch(Summary::isFailure)
-                ? new Verdict("fail", "A failed request was recorded, but not the click before it.",
-                        "The click was lost, or is outside the chosen dates.")
                 : new Verdict("unclear", "No tagged actions in this period.",
                         "Nothing the customer did was inside an element with data-cues.");
     }
 
     private static Verdict journeyVerdict(List<JourneyAttempt> attempts, ZoneId zone) {
         JourneyAttempt latest = attempts.getLast();
-        List<JourneyAttempt> same = attempts.stream().filter(a -> a.journey().equals(latest.journey())).toList();
-        String name = latest.name();
-        String did = latest.lastSays() + " " + when(latest.lastAt(), zone);
-        String request = latest.requestId() != null ? " (request " + latest.requestId() + ")" : "";
-        JourneyAttempt.Failure failure = latest.failure();
-
-        if ("completed".equals(latest.outcome())) {
-            return new Verdict("ok", name + ": completed" + (same.size() > 1 ? " on attempt " + same.size() : "") + ".",
-                    "Saved by the server " + when(latest.save().at(), zone)
-                            + (latest.save().requestId() != null ? " (request " + latest.save().requestId() + ")" : "") + "."
-                            + latest.besidesTheSave());
+        List<String> facts = new ArrayList<>();
+        List<JourneyAttempt.Beat> told = latest.beats().stream().filter(beat -> beat.note() != null || (beat.server() && beat.at() != null)).toList();
+        told.stream().skip(Math.max(0, told.size() - MAX_FACTS)).forEach(beat -> facts.add(
+                beat.says() + " " + when(beat.at(), zone) + (beat.note() == null ? "" : ": " + beat.note())
+                        + (beat.requestId() == null ? "" : " (request " + beat.requestId() + ")") + "."));
+        if (told.size() > MAX_FACTS) {
+            facts.addFirst(told.size() - MAX_FACTS + " earlier answers are in the timeline.");
         }
-        Verdict verdict = switch (latest.outcome()) {
-            case "failed" -> {
-                String failedRequest = failure.requestId() != null ? " (request " + failure.requestId() + ")" : "";
-                // A refusal (4xx) can be the customer's input as easily as a fault, so it is not painted as one.
-                boolean refused = failure.status() >= 400 && failure.status() < 500;
-                yield new Verdict(refused ? "unclear" : "fail", name + ": failed at " + latest.last() + ".",
-                        "The customer did try" + (latest.tries() > 1 ? " " + latest.tries() + " times" : "")
-                                + ", but " + failure.reason() + failedRequest + " " + when(latest.lastAt(), zone) + ".");
-            }
-            case "not-saved" -> new Verdict("unclear", name + ": accepted, but no save was recorded.",
-                    did + " and the server accepted it" + request + ", but it did not record a save. Check the server side before deciding.");
-            case "in-progress" -> new Verdict("unclear", name + ": in progress.", did + ". The customer may still be on it.");
-            default -> new Verdict("unclear", name + ": stopped after " + latest.last() + ".",
-                    did + ", then nothing more. No save was recorded." + latest.acceptedBefore()
-                            + (latest.missing() > 0 ? " Steps are missing in it, often an ad blocker or a dropped connection." : ""));
-        };
-        String more = "";
-        if (latest.laterSave() != null) {
-            more += " The server recorded a save " + when(latest.laterSave(), zone) + " that could not be tied to this attempt.";
+        JourneyAttempt.Beat last = latest.beats().reversed().stream().filter(beat -> beat.at() != null).findFirst().orElseThrow();
+        if (!told.contains(last)) {
+            facts.add((told.isEmpty() ? "" : "Last: ") + last.says() + " " + when(last.at(), zone)
+                    + ("abandoned".equals(latest.outcome()) ? ", then nothing more. No save was recorded." : "."));
         }
-        Optional<Instant> saved = same.stream().filter(a -> "completed".equals(a.outcome()))
-                .map(a -> a.save().at()).reduce((first, second) -> second);
-        if (saved.isPresent()) {
-            more += " An earlier attempt was saved by the server " + when(saved.get(), zone) + ".";
-        }
-        return new Verdict(verdict.tone, verdict.title, verdict.detail + more);
+        // Other attempts are named too, so the latest never hides an earlier failure.
+        attempts.reversed().stream().skip(1).limit(MAX_FACTS)
+                .forEach(other -> facts.add("Before that, " + when(other.endedAt(), zone) + ", " + other.title()));
+        return new Verdict(latest.tone(), latest.title(), String.join(" ", facts));
     }
 
     private static String when(Instant instant, ZoneId zone) {

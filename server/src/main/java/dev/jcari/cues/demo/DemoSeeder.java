@@ -54,14 +54,14 @@ class DemoSeeder implements ApplicationRunner {
         serverFailed.click("cancel-subscription", "Cancel subscription", 6);
         serverFailed.click("cancel-subscription", "Submit", 3);
         serverFailed.click("cancel-subscription", "Confirm cancellation", 5);
-        serverFailed.response("cancel-subscription", 500, "req_8f2a", 1);
+        serverFailed.response("cancel-subscription", "Confirm cancellation", 500, "req_8f2a", 1);
 
         Trail worked = new Trail("demo-7350", "visit7350a", today.minus(Duration.ofDays(9)).plus(Duration.ofHours(11)));
         worked.view("/account/plan");
         worked.click("cancel-subscription", "Cancel subscription", 18);
         worked.click("cancel-subscription", "Submit", 9);
         worked.click("cancel-subscription", "Confirm cancellation", 4);
-        worked.response("cancel-subscription", 200, "req_51c7", 0);
+        worked.response("cancel-subscription", "Confirm cancellation", 200, "req_51c7", 0);
         worked.event("cancel-subscription", "req_51c7", "ends=end of billing period", 1);
         worked.event("renewal-skipped", null, "reason=subscription cancelled", Duration.ofDays(2).toSeconds());
 
@@ -69,7 +69,7 @@ class DemoSeeder implements ApplicationRunner {
         withGap.view("/account/plan");
         withGap.skip();
         withGap.click("cancel-subscription", "Confirm cancellation", 12);
-        withGap.response("cancel-subscription", 200, "req_c3e0", 1);
+        withGap.response("cancel-subscription", "Confirm cancellation", 200, "req_c3e0", 1);
 
         log.info("Added demo accounts demo-4812, demo-3377, demo-7350 and demo-2291");
     }
@@ -100,8 +100,8 @@ class DemoSeeder implements ApplicationRunner {
             browser(Kind.CHANGE, tag, label, null, null, afterSeconds);
         }
 
-        void response(String tag, int status, String requestId, long afterSeconds) {
-            browser(Kind.RESPONSE, tag, null, status, requestId, afterSeconds);
+        void response(String tag, String label, int status, String requestId, long afterSeconds) {
+            browser(Kind.RESPONSE, tag, label, status, requestId, afterSeconds);
         }
 
         /** Leaves a hole in the numbering, as if a step was lost on the way. */

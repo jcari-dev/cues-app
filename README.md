@@ -4,7 +4,7 @@ Tamper-evident action receipts for support teams.
 
 When a customer says "I clicked cancel and you still charged me", support usually has nothing to go on. You wrap a flow in your app with one name. Cues records what is clicked in it, links each click to the server's answer, and shows a rep a plain verdict:
 
-> Cancel subscription: failed at "Confirm". The customer did try, but the server failed with error 500.
+> Cancel subscription: failed at "Confirm". Clicked "Confirm" on Nov 20 at 7:54 PM: the server failed with error 500.
 
 Every step is hash-chained per account, so the trail shows whether anything was changed after it was recorded. Cues records what was clicked, never what was typed.
 
@@ -17,7 +17,7 @@ Every step is hash-chained per account, so the trail shows whether anything was 
 | `sdk-java` | A small Java client for signing tokens and recording server-side events |
 | `example` | A sample subscription app connected to Cues |
 | `docs` | The wire protocol, running Cues, and the roadmap |
-| `site` | A static demo page that runs the real script against a simulated server. Serve the repository root and open `site/index.html`. |
+| `site` | A static demo: `index.html` runs the real script against a simulated server, and `console.html` shows the real support page with answers recorded from a real server. Serve the repository root. |
 
 ## Quick start
 
@@ -40,7 +40,7 @@ docker compose --profile https up -d --build
 
 Link to an account from your help desk with `https://your-cues-server/support/?account=ACCOUNT_ID`. Add `&from=2026-11-01&to=2026-11-30` for a date range. Open it as a link in a new tab. The support view refuses to load inside a frame, so it cannot sit in a help desk sidebar.
 
-The support view's start screen lists actions that failed for customers in the last 7 days, across all accounts: server errors (5xx) and requests that got no answer. Refusals (4xx) are left out, since the customer's input is often the reason. Each entry opens the latest account it happened to. The list shows account ids, so prefer opaque ids over emails.
+The support view's start screen lists actions that failed for customers in the last 7 days, across all accounts: server errors (5xx) and requests that got no answer. Refusals (4xx) are left out, since the customer's input is often the reason. Each entry opens the latest account it happened to. The list shows account ids, so they must be opaque.
 
 During a dispute, **Hold for dispute** on a trail keeps its old steps from being deleted until a rep releases the hold. Both actions are recorded in the trail. A hold does not bring back steps already deleted.
 
@@ -50,18 +50,18 @@ To back up, restore, upgrade or erase a customer, see [docs/operations.md](docs/
 
 ### 1. Allow your site
 
-Set `CUES_ALLOWED_ORIGINS` in `.env` to the sites that may send steps, for example `https://app.example.com`, or `http://localhost:3000` while developing. Steps from any other origin are refused. After any change to `.env`, run `docker compose up -d`.
+Set `CUES_ALLOWED_ORIGINS` in `.env` to the sites that may send steps, for example `https://app.example.com`, or `http://localhost:3000` while developing. Steps from any other origin are refused. After any change to `.env`, run the same `docker compose up` command you started with.
 
 ### 2. Hand the browser a signed token
 
-Your backend signs a short-lived token for the signed-in account. The browser can never pick its own account. Give your backend `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from `.env`, and keep both out of the browser.
+Your backend signs a short-lived token for the signed-in account. The browser can never pick its own account. An account id is 1 to 64 letters, digits, `_`, `.`, `:` or `-`, so not an email. Give your backend `CUES_SIGNING_SECRET` and `CUES_SERVER_KEY` from `.env`, and keep both out of the browser.
 
 ```java
 CuesClient cues = new CuesClient(URI.create("https://cues.example.com"), serverKey, signingSecret);
 String token = cues.tokenFor(account.id(), Duration.ofHours(12));
 ```
 
-For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/protocol.md#token). It comes with a worked example to check your own against.
+Build the Java client with `./gradlew :sdk-java:jar` and add `sdk-java/build/libs/cues-java-0.1.0.jar` to your app. It needs no other library. For Node, Python or PHP, copy the few-line signer from [docs/protocol.md](docs/protocol.md#token). It comes with a worked example to check your own against.
 
 ### 3. Add the script tag and wrap the flow
 
@@ -90,7 +90,7 @@ That is all. Support now reads "Cancel subscription: completed", "failed at “C
 
 A tag on a single button works too, and the same name can be on several pages. If the flow starts with a button elsewhere, give that button the same name. A dialog that renders outside the wrapper needs the name as well.
 
-Pass the same request id your server answers with in `x-request-id`, so the event is matched to the click that caused it. Log a failed call, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events). These steps carry the most weight in a dispute, because the browser cannot forge them. You can record any other event the same way, such as `renewal-charged`.
+Pass the same request id your server answers with in `x-request-id`. Without it, the save is shown but never counts as completing anything. A job that saves later should send the id of the request that started it. `record` returns a `CompletableFuture`: log its failure, and never let it fail the customer's request. In other languages, call [the HTTP endpoint](docs/protocol.md#server-events). These steps carry the most weight in a dispute, because the browser cannot forge them. You can record any other event the same way, such as `renewal-charged`.
 
 A whole working app in Node is in [`example`](example/server.mjs): a subscription page with a cancel flow, an exit survey and a switch that makes it fail.
 
@@ -104,7 +104,7 @@ A whole working app in Node is in [`example`](example/server.mjs): a subscriptio
 
 **The text of every button and link in a wrapper is recorded.** Emails and long numbers are masked, but a name cannot be. Keep a button such as "Remove Jane Doe" outside, or give it an `aria-label` without the name.
 
-A text field or select is named by its `aria-label` or its label. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without a name it reads "a field". The text of a button that shows a picked value, such as `role="combobox"` or `role="radio"`, is never recorded, only its `aria-label`. A label that shows a live value in plain text would be recorded, so put the value in an `<output>` or outside the label. A button made of plain `div`s needs `role="button"`. A custom element needs its own `data-cues` and an `aria-label`, and fields inside a shadow root are not seen. The nearest `data-cues` around an element wins.
+A text field or select is named by its `aria-label` or its label. A radio or checkbox is named by its fieldset's `legend`, the question, because its own label is the answer. Without a name it reads "a field". The text of a button that shows a picked value, such as `role="combobox"`, `role="radio"` or `aria-haspopup="listbox"`, is never recorded, only its `aria-label`. A label that shows a live value in plain text would be recorded, so put the value in an `<output>` or outside the label. A button made of plain `div`s needs `role="button"`. A custom element needs its own `data-cues` and an `aria-label`, and fields inside a shadow root are not seen. The nearest `data-cues` around an element wins.
 
 Compute the `integrity` value from the script your server serves, and update it when you upgrade Cues:
 
@@ -112,7 +112,7 @@ Compute the `integrity` value from the script your server serves, and update it 
 curl -s https://cues.example.com/cues.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
-A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. If that API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. Any such request counts, including one from a third-party script, so keep other POSTs away from the moment of a click in a wrapper.
+A non-GET request to your own site, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery work), that starts within two seconds of a tagged click is linked to it, and its status code and `x-request-id` header become the response step. Your own site means the same domain, such as `app.example.com` and `api.example.com`; list any other API in `data-hosts`. If the API is on another origin, have it send `Access-Control-Expose-Headers: x-request-id`. Failures are sent at once, other steps within a few seconds or when the page closes. The first such request counts, and after a 401 also the next one. So do not send another POST to your own site, such as a log or a token refresh, between the click and its request.
 
 ### Script options
 
@@ -120,19 +120,19 @@ A non-GET request, sent with `fetch` or `XMLHttpRequest` (so axios and jQuery wo
 | --- | --- |
 | `data-api` | Base URL of your Cues server. Required. |
 | `data-token` | The signed token for the signed-in account. Without it, steps wait until `cues.setToken` is called. |
+| `data-hosts` | Other hosts your app sends requests to, such as `abc.supabase.co`. |
 | `data-respect-dnt="false"` | Record even when the browser sends Do Not Track or Global Privacy Control. Default is to respect them. |
 | `data-debug` | Log what the script does to the console. |
 
 ### Script API
 
 ```js
-cues.track('apply-coupon', 'Apply coupon'); // record a tagged action from code
-cues.setToken(newToken);                    // after sign-in or token refresh
-cues.flush();                               // send queued steps now
-cues.version;
+window.cues?.track('apply-coupon', 'Apply coupon'); // record a tagged action from code
+window.cues?.setToken(newToken);                    // after sign-in or token refresh
+window.cues?.flush();                               // send queued steps now
 ```
 
-Every step goes to the account named in the token, never to one the browser picks. In a single-page app, call `cues.setToken` when a different person signs in. Steps the previous account had not sent yet are dropped rather than filed under the new one, and the new account starts its own visit. Steps recorded before the first sign-in go to the account that signs in. Steps recorded after one account signs out and before the next signs in are dropped too.
+Write `window.cues?.`, since an ad blocker can stop the script. Every step goes to the account named in the token, never to one the browser picks. In a single-page app, call `cues.setToken` when a different person signs in. Steps the previous account had not sent yet are dropped rather than filed under the new one, and the new account starts its own visit. Steps recorded before the first sign-in go to the account that signs in. Steps recorded after one account signs out and before the next signs in are dropped too.
 
 ### Plain names
 
@@ -154,9 +154,12 @@ Pages are the paths as recorded, and the path still shows beside the name. Run `
 
 ### How attempts are read
 
-- Everything under one name is one attempt until 30 quiet minutes pass, or a new answered request follows the save.
-- The server event completes the attempt whose request id it carries, and any failure the browser saw is still shown. A job that saves later should send the id of the request that started it. Without a matching id, the event must come within a minute of a click that got no answer, or, when it has no id at all, within 30 minutes of a click the server accepted. An event without a matching id never completes an attempt the server refused or failed.
-- An attempt failed if a request could not reach the server or got a 4xx or 5xx error, and the same step did not work later.
+Cues reports what was recorded and never guesses.
+
+- Everything under one name is one attempt until 30 quiet minutes pass.
+- An answer belongs to the latest click with the same label that has none, or to no click.
+- A save completes an attempt only when it carries the id of a request the browser saw answered. Any other save is shown as "not tied to a click".
+- Every failure, a 4xx or 5xx error or no answer, is named in the title, even when the attempt was saved.
 - "Not recorded" means exactly that. Steps can be lost, so it is not proof that something did not happen.
 
 ## How the safeguards work
@@ -180,7 +183,9 @@ The privacy tests plant real-looking emails, card-like numbers and query strings
 
 ## Limits
 
-- Tamper evidence catches edits made after the fact. It does not stop someone with full database access from rewriting an entire chain and its head. Keeping copies of the chain heads with someone independent would.
+- Tamper evidence catches edits made after the fact. It does not stop someone who can write to the database from rewriting an entire chain and its head, cutting off its start or end together with the head, or lifting a hold. Keeping copies of the chain heads with someone independent would.
+- When a token is renewed before a request is sent, the renewal may be taken for the answer to the click.
+- Two buttons with the same text under one name cannot be told apart.
 - Plain HTML form posts are not linked to clicks, because the page unloads before the answer arrives.
 - Dates written in labels are masked as `[number]`.
 
@@ -191,6 +196,7 @@ Requires Java 21 and Node 20 or later. Integration tests use Testcontainers and 
 ```sh
 ./gradlew build          # server and SDK, unit and integration tests
 cd script && npm test    # browser script tests
+npm run test:browser     # the script in a real headless Chrome
 npm run size             # fails if the script grows past 5 KB gzipped
 ```
 

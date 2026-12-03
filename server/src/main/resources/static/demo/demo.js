@@ -15,7 +15,7 @@
     const session = await response.json();
     account = session.account;
     localStorage.setItem(STORAGE_KEY, account);
-    window.cues.setToken(session.token);
+    window.cues?.setToken(session.token);
     $('account').textContent = account;
     $('account-2').textContent = account;
     $('console').href = `/support/?account=${encodeURIComponent(account)}`;
@@ -74,12 +74,12 @@
       showOutcome('Could not reach the server.', 'fail');
     } finally {
       button.disabled = false;
-      window.cues.flush();
+      window.cues?.flush();
     }
   });
 
   $('new-account').addEventListener('click', () => {
-    window.cues.flush();
+    window.cues?.flush();
     reset();
     startSession(false).catch((error) => showOutcome(error.message, 'fail'));
   });

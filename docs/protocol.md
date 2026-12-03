@@ -71,7 +71,7 @@ Java: use `CuesToken` from `sdk-java`.
   "steps": [
     { "n": 1, "id": "a1b2c3d4e5", "t": 1764450000000, "kind": "view", "name": "/account/plan" },
     { "n": 2, "id": "f6g7h8i9j0", "t": 1764450004000, "kind": "click", "name": "cancel-subscription", "label": "Cancel subscription" },
-    { "n": 3, "id": "k1l2m3n4o5", "t": 1764450004300, "kind": "response", "name": "cancel-subscription", "status": 500, "req": "req_8f2a" }
+    { "n": 3, "id": "k1l2m3n4o5", "t": 1764450004300, "kind": "response", "name": "cancel-subscription", "label": "Cancel subscription", "status": 500, "req": "req_8f2a" }
   ]
 }
 ```
@@ -86,7 +86,7 @@ Java: use `CuesToken` from `sdk-java`.
 | `kind` | `view`, `click`, `change` or `response`. A `change` says a form field changed; it never carries the value. |
 | `name` | For a view, the page path. Otherwise the tag: 1 to 64 of `a-z 0-9 . _ -`, starting with a letter or digit. |
 | `label` | Optional. For a click, the visible text of the clicked element. For a change, the field's name, such as its `aria-label`. For a response, the label of the click it answers. |
-| `status` | Required for a response: 0 to 599. Use 0 when the request never reached the server. |
+| `status` | Required for a response: 0 to 599. Use 0 when no answer reached the browser. |
 | `req` | Optional request id from the server's `x-request-id` header. |
 
 The answer is `{"accepted": n}`, the number of new steps stored.
@@ -109,10 +109,10 @@ The answer is `{"accepted": n}`, the number of new steps stored.
 
 ## Cleaning on the server
 
-Every label, path and value is cleaned before it is stored, whatever the client sent:
+Every label, path and value is cleaned before it is stored:
 
 - Paths lose their query string and fragment. Segments that are emails become `:email`, UUIDs become `:id`, and runs of six or more digits become `:num`. At most 200 characters.
-- Labels (at most 80 characters) and values (at most 200) lose control characters and extra spaces. Emails become `[email]` and runs of six or more digits, even with spaces, dots or dashes between them, become `[number]`.
+- Labels (at most 80 characters) and values (at most 200) lose control characters and extra spaces. Emails become `[email]` and runs of six or more digits, even with spaces, dots, dashes, slashes or underscores between them, become `[number]`.
 
 ## Errors
 
@@ -122,10 +122,10 @@ Errors answer with `{"error": "a sentence saying what to fix"}`.
 | --- | --- | --- |
 | 400 | The batch is invalid. | Drops it and logs the reason in debug mode. |
 | 401 | The token is missing, invalid or expired. | Stops sending and keeps steps until `cues.setToken` is called. |
-| 403 | The origin is not allowed, or no origins are configured. | Stops sending. |
+| 403 | The origin is not allowed, or no origins are configured. | Browsers hide this answer from the script, so it keeps trying. |
 | 411 | The body has no `Content-Length`. | Not sent by the script. |
 | 413 | More than 50 steps in one batch, or more than 64 KB. | Not sent by the script. |
-| 429 | More than 120 batches a minute or 2,000 steps a day for one account. | Retries after 2, 4 and 8 seconds, then drops the batch. |
+| 429 | More than 120 batches a minute or 10,000 steps a day for one account. | Tries again after 2 seconds, then less often, up to every 30. Keeps the newest 500 steps. |
 | 5xx | The server failed. | Same as 429. |
 
 ## Hash chain
