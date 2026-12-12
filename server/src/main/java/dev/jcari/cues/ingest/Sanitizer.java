@@ -28,7 +28,7 @@ public final class Sanitizer {
 
     /**
      * Keeps only the path of a URL and masks segments that look personal:
-     * {@code /users/jo@x.com/plan?ref=1} becomes {@code /users/:email/plan}.
+     * {@code /users/jo@example.com/plan?ref=1} becomes {@code /users/:email/plan}.
      */
     public static String path(String raw) {
         if (raw == null) {
