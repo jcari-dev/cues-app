@@ -8,6 +8,8 @@ A customer says "I clicked cancel and you still charged me". You wrap the cancel
 
 Made for small subscription apps. Runs on your own server with Docker.
 
+![Cues demo. Left: the customer's tab is closed, and ten days later they write "I cancelled! Why was I charged?" Right: the support page finds "Cancel subscription: stopped after Submit", lists each step with its time, shows no save recorded by the server, then the renewal charge ten days later.](docs/images/demo.webp)
+
 ## How it works
 
 1. A small script records clicks inside the part of the page you wrapped. It never records what people type.
@@ -21,6 +23,8 @@ Made for small subscription apps. Runs on your own server with Docker.
 You need Docker with Compose.
 
 ```sh
+git clone https://github.com/jcari-dev/cues-app.git
+cd cues-app
 ./setup.sh            # Windows: powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
@@ -68,7 +72,7 @@ Emails and numbers of six or more digits in labels, paths and event values are m
 | [Running Cues](docs/operations.md) | HTTPS, backup, restore, upgrade, disputes, erasing a customer |
 | [Protocol](docs/protocol.md) | The HTTP formats, to write a client in another language |
 | [Sample app](example/server.mjs) | A subscription page connected to Cues |
-| [Demo](site/index.html) | The real support page with recorded answers. Serve this folder with any static server and open `site/index.html`. |
+| [Demo](site/index.html) | The real support page with recorded answers. Serve the repository's root folder with any static server and open `/site/index.html`. |
 
 ## Development
 
@@ -81,6 +85,8 @@ npm run test:browser     # the script in a real headless Chrome
 npm run size             # fails if the script grows past 6 KB gzipped
 ```
 
+There are 135 tests: 93 for the server, 28 of them against a real PostgreSQL in Docker (including tamper detection), 12 for the Java client, and 30 for the browser script, 16 of them in headless Chrome. Start Docker before `./gradlew build`: without it, the 28 PostgreSQL tests are skipped, not failed.
+
 ## License
 
-[Apache License 2.0](LICENSE)
+Copyright 2026 Jorge Caridad. Licensed under the [Apache License 2.0](LICENSE).
