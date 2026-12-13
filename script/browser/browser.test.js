@@ -39,6 +39,8 @@ let refused = 0;
 let sessions = 0;
 let signs = {};
 let devtools;
+// Pages from earlier tests. A closing tab can send its last steps twice, and the copy can arrive during the next test.
+const earlier = new Set();
 const tabs = new Set();
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
@@ -59,7 +61,7 @@ before(async () => {
     if (request.url === '/lost') return request.socket.destroy();
     if (request.url === '/v1/steps' && down) return (refused += 1, response.writeHead(503).end());
     if (request.url === '/v1/steps' && JSON.parse(body).token === expired) return response.writeHead(401).end();
-    if (request.url === '/v1/steps') bodies.push(body);
+    if (request.url === '/v1/steps' && !earlier.has(JSON.parse(body).visit)) bodies.push(body);
     if (request.url === '/cues-token') return response.end(`${token}
 `);
     if (request.url === '/login-page') return response.end('<html>Sign in</html>');
@@ -113,6 +115,7 @@ after(async () => {
 });
 
 beforeEach(() => {
+  for (const body of bodies) earlier.add(JSON.parse(body).visit);
   bodies = [];
   down = false;
 });
