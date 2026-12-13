@@ -11,7 +11,7 @@
   let run = 0;
   let playing = false;
 
-  function show(page, note = 'The real support page, trimmed to the story, with answers from a real server.') {
+  function show(page, note = 'The real support page, trimmed, with answers from a real server.') {
     $('note').textContent = note;
     $('support').contentWindow.location.replace(`console.html${page}`);
   }
