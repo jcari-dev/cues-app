@@ -42,8 +42,8 @@ const tabs = new Set();
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
 
-async function until(check, what) {
-  const deadline = Date.now() + 10000;
+async function until(check, what, limit = 10000) {
+  const deadline = Date.now() + limit;
   while (!check()) {
     assert.ok(Date.now() < deadline, `${what}. Received: ${bodies.join(' ')}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -84,7 +84,7 @@ before(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cues-browser-'));
   chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--no-sandbox', '--remote-debugging-port=0',
     `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-  await until(() => fs.existsSync(path.join(profile, 'DevToolsActivePort')), 'Chrome did not start');
+  await until(() => fs.existsSync(path.join(profile, 'DevToolsActivePort')), 'Chrome did not start', 60000); // Its first start can be slow on a build server.
 });
 
 after(async () => {
