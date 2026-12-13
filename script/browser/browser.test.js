@@ -38,6 +38,7 @@ let down = false;
 let refused = 0;
 let sessions = 0;
 let signs = {};
+let devtools;
 const tabs = new Set();
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
@@ -84,8 +85,19 @@ before(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cues-browser-'));
   chrome = spawn(CHROME, ['--headless=new', '--no-first-run', '--no-sandbox', '--remote-debugging-port=0',
     `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-  await until(() => fs.existsSync(path.join(profile, 'DevToolsActivePort')), 'Chrome did not start', 60000); // Its first start can be slow on a build server.
+  // Its first start can be slow on a build server.
+  await until(() => (devtools = devtoolsAddress()), 'Chrome did not start', 60000);
 });
+
+/** Read once, at the start: Chrome writes it to a file, and Windows can refuse a read while that file is in use. */
+function devtoolsAddress() {
+  try {
+    const [port, rest] = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
+    return rest && `http://127.0.0.1:${port}/json`;
+  } catch {
+    return undefined;
+  }
+}
 
 after(async () => {
   server.closeAllConnections();
@@ -111,7 +123,6 @@ afterEach(async () => {
 
 /** Opens the page in a new tab and returns ways to use it. */
 async function open(url = '/account', ready = '!!window.cues') {
-  const devtools = `http://127.0.0.1:${fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`;
   const tab = await (await fetch(`${devtools}/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener('open', resolve));
