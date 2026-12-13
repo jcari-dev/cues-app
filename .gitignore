@@ -2,6 +2,7 @@ build/
 .gradle/
 .env
 .env.tmp
+setup.log
 .idea/
 *.iml
 .vscode/

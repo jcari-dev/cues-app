@@ -4,7 +4,7 @@ The setup page at `/support/setup.html` has the code. This is what each part doe
 
 ## Allow your site
 
-`CUES_ALLOWED_ORIGINS` in `.env` lists the sites that may send steps, separated by commas. Steps from any other origin are refused. After any change to `.env`, run `docker compose up -d`, with `--profile https` if you use it.
+`CUES_ALLOWED_ORIGINS` in `.env` lists the sites that may send steps, separated by commas. Steps from any other origin are refused. After any change to `.env`, run `docker compose up -d`.
 
 ## Give the browser a token
 

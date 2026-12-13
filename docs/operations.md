@@ -2,13 +2,17 @@
 
 Run these in the folder with `docker-compose.yml`. Each works in PowerShell, Bash and sh. In Git Bash on Windows, run `export MSYS_NO_PATHCONV=1` first.
 
+## Start and stop
+
+`docker compose stop` stops Cues and `docker compose up -d` starts it again. Your data stays. Run `./setup.sh` (or `setup.ps1`) again to see the link and password.
+
+## Look around with sample data
+
+Set `CUES_DEMO=true` in `.env`, run `docker compose up -d` and open the account `demo-3377` on the support page.
+
 ## Serve on a public domain
 
-For automatic HTTPS, set `CUES_DOMAIN` and start the `https` profile:
-
-```sh
-docker compose --profile https up -d --build
-```
+The setup does this when you type an address for Cues. To add one later, point the domain at the server, open ports 80 and 443, set `CUES_DOMAIN` to the domain and `COMPOSE_PROFILES=https` in `.env`, then run `docker compose up -d`. Caddy gets the certificate by itself.
 
 ## Link from your help desk
 
