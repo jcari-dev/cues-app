@@ -1,12 +1,36 @@
 # Cues
 
-**Shows support what a customer clicked in one flow, how your server answered, and whether the stored record was edited.**
+**See what your customer actually clicked.**
 
-A customer says "I clicked cancel and you still charged me". You wrap the cancel flow with one name, and support reads:
+A customer says "I cancelled! Why was I charged?" Cues shows support each click, and how your server answered.
+
+[Try the live demo](https://jcari-dev.github.io/cues-app/site/). Nothing to install.
+
+<p align="center"><img src="docs/images/setup.webp" width="420" alt="Adding Cues to a website. On your page: add one script tag, and wrap the buttons you care about. In your backend: paste the code Cues gives you. Cues runs in Docker and shows support the result, such as: Cancel subscription failed at Confirm cancellation, the server failed with error 500."></p>
+
+## Set it up
+
+You need [Docker](https://docs.docker.com/get-docker/).
+
+```sh
+git clone https://github.com/jcari-dev/cues-app.git
+cd cues-app
+./setup.sh
+```
+
+On Windows, the last line is `powershell -ExecutionPolicy Bypass -File setup.ps1`.
+
+Press Enter to try it on your computer. You get a link and a password. The page behind that link connects your site in 3 short steps, or gives you one message to paste into your AI coding assistant.
+
+## Put it on a live site
+
+1. Get a small server with Docker, and open ports 80 and 443.
+2. Point an address at it, like `cues.yoursite.com`.
+3. Run the same setup there, and type that address when it asks. HTTPS turns on by itself.
+
+## What support sees
 
 > Cancel subscription: failed at "Confirm cancellation". Clicked "Confirm cancellation" on Dec 2 at 3:00:18 PM: the server failed with error 500 (request req_8f2a).
-
-Made for small subscription apps. Runs on your own server with Docker.
 
 ![Cues demo. Left: the customer's tab is closed, and ten days later they write "I cancelled! Why was I charged?" Right: the support page finds "Cancel subscription: stopped after Submit", lists each step with its time, shows no save recorded by the server, then the renewal charge ten days later.](docs/images/demo.webp)
 
@@ -14,33 +38,9 @@ Made for small subscription apps. Runs on your own server with Docker.
 
 1. A small script records clicks inside the part of the page you wrapped. It never records what people type.
 2. It links each click to the status your server answered with.
-3. Your backend tells Cues when the change is really saved.
+3. Your backend can tell Cues when the change is really saved.
 4. Cues groups the steps into attempts and says how each ended: completed, failed, stopped, or accepted but not saved.
 5. Every step is chained to the one before it with SHA-256, so an edited, removed or reordered step shows.
-
-## Start it
-
-You need Docker with Compose.
-
-```sh
-git clone https://github.com/jcari-dev/cues-app.git
-cd cues-app
-./setup.sh            # Windows: powershell -ExecutionPolicy Bypass -File setup.ps1
-```
-
-It asks for your site, creates `.env` with fresh secrets and starts Cues. Then open http://localhost:8080/support/setup.html and sign in as `admin` with `CUES_ADMIN_PASSWORD` from `.env`. The page gives you the code to paste for Node, Python, PHP or Java, and checks that it works. The script comes from your own Cues server, so there is no CDN.
-
-```html
-<script src="https://cues.example.com/cues.js" data-token-url="/cues-token" defer></script>
-
-<div data-cues="cancel-subscription">
-  ...your existing buttons and fields, unchanged...
-</div>
-```
-
-To look around first, set `CUES_DEMO=true` in `.env`, run `docker compose up -d` and open the account `demo-3377`.
-
-A coding assistant can do the same steps from [llms.txt](llms.txt).
 
 ## What is recorded
 
@@ -62,14 +62,14 @@ Emails and numbers of six or more digits in labels, paths and event values are m
 - Missing steps show as gaps when a later step of the same visit arrived. Not recorded is not proof that something did not happen.
 - Someone who can write to the database, such as whoever runs it, could rewrite a whole chain and its end marker. Keeping copies of the end markers with someone independent would catch that.
 - Plain HTML form posts are not linked to clicks.
-- Version 0.1.0. It has not been used by a real company yet.
+- Version 0.1.0. It has not been used by a real company yet. HTTPS was tested on localhost, not on a public domain.
 
 ## Documentation
 
 | Page | What it is |
 | --- | --- |
 | [Connecting your app](docs/connecting.md) | Every option, what is linked to what, and the details of what is recorded |
-| [Running Cues](docs/operations.md) | HTTPS, backup, restore, upgrade, disputes, erasing a customer |
+| [Running Cues](docs/operations.md) | Sample data, stopping, HTTPS, backup, restore, upgrade, disputes, erasing a customer |
 | [Protocol](docs/protocol.md) | The HTTP formats, to write a client in another language |
 | [Sample app](example/server.mjs) | A subscription page connected to Cues |
 | [Demo](site/index.html) | The real support page with recorded answers. Serve the repository's root folder with any static server and open `/site/index.html`. |
