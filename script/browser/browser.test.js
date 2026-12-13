@@ -2,7 +2,7 @@
 
 // Runs cues.js in a real headless Chrome against a real HTTP server. No packages needed.
 // CHROME names the browser to use when it is not in a usual place.
-const { test, before, after, beforeEach } = require('node:test');
+const { test, before, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -38,6 +38,7 @@ let down = false;
 let refused = 0;
 let sessions = 0;
 let signs = {};
+const tabs = new Set();
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
 
@@ -92,12 +93,20 @@ after(async () => {
   const exited = new Promise((resolve) => chrome.on('exit', resolve));
   chrome.kill();
   await exited;
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  try {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch {
+    // Chrome's helpers can still be writing. It is a temporary folder.
+  }
 });
 
 beforeEach(() => {
   bodies = [];
   down = false;
+});
+
+afterEach(async () => {
+  for (const tab of tabs) await tab.leave();
 });
 
 /** Opens the page in a new tab and returns ways to use it. */
@@ -123,7 +132,7 @@ async function open(url = '/account', ready = '!!window.cues') {
   };
   await send('Page.navigate', { url: origin + url });
   for (let i = 0; !await run(`document.readyState === "complete" && ${ready}`); i++) assert.ok(i < 2000, 'The page did not load');
-  return {
+  const page = {
     run,
     /** A real mouse click, not element.click(). */
     async click(id) {
@@ -134,8 +143,20 @@ async function open(url = '/account', ready = '!!window.cues') {
     },
     type: (text) => send('Input.insertText', { text }),
     flush: () => run('window.cues.flush()'),
-    close: () => fetch(`${devtools}/close/${tab.id}`)
+    async close() {
+      tabs.delete(page);
+      const closed = new Promise((resolve) => socket.addEventListener('close', resolve));
+      await fetch(`${devtools}/close/${tab.id}`);
+      await closed;
+    },
+    /** Closes the tab without the copy of its last steps that cues.js sends when a page is hidden. */
+    async leave() {
+      await run('navigator.sendBeacon = () => true; 0');
+      await page.close();
+    }
   };
+  tabs.add(page);
+  return page;
 }
 
 /** Clicks the button, runs the app's request, and returns what the app saw and the one answer recorded. */
@@ -177,6 +198,7 @@ test('a page without a token gets one, and an expired one is replaced before ste
     await page.click('cancel');
     await page.flush();
     await until(() => steps().some((step) => step.kind === 'click'), `No click from ${url}`);
+    await page.leave();
   }
 });
 
@@ -339,7 +361,6 @@ test('the setup page says what is missing or wrong, and moves on when a step wor
   await shows('A save arrived, but it matches no click yet.');
   signs.save.requestId = 'req_1';
   await shows('The save is recorded and tied to the click.');
-  await page.close();
 });
 
 test('the Node code on the setup page signs a token in the documented format', async () => {
@@ -358,5 +379,4 @@ test('the Node code on the setup page signs a token in the documented format', a
   const [account, expiry] = Buffer.from(data, 'base64url').toString().split('\n');
   assert.deepEqual([version, account, signature], ['v1', 'ana', createHmac('sha256', 'a secret').update(`v1.${data}`).digest('base64url')]);
   assert.ok(Math.abs(expiry - Date.now() / 1000 - 43200) < 60);
-  await page.close();
 });
