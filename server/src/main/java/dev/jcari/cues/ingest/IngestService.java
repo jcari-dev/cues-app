@@ -8,6 +8,7 @@ import dev.jcari.cues.ledger.Kind;
 import dev.jcari.cues.ledger.LedgerService;
 import dev.jcari.cues.ledger.NewStep;
 import dev.jcari.cues.ledger.Source;
+import dev.jcari.cues.setup.SetupWatch;
 import dev.jcari.cues.web.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,13 +40,16 @@ public class IngestService {
     private final CuesToken tokens;
     private final LedgerService ledger;
     private final RateLimiter limiter;
+    private final SetupWatch watch;
     private final Clock clock;
 
-    IngestService(CuesProperties properties, CuesToken tokens, LedgerService ledger, RateLimiter limiter, Clock clock) {
+    IngestService(CuesProperties properties, CuesToken tokens, LedgerService ledger, RateLimiter limiter,
+            SetupWatch watch, Clock clock) {
         this.properties = properties;
         this.tokens = tokens;
         this.ledger = ledger;
         this.limiter = limiter;
+        this.watch = watch;
         this.clock = clock;
     }
 
@@ -89,7 +93,9 @@ public class IngestService {
         if (!limiter.tryAcquireSteps(account, steps.size())) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many steps for this account today.");
         }
-        return ledger.append(account, clean, now);
+        int stored = ledger.append(account, clean, now);
+        watch.stepsAccepted(account, clean);
+        return stored;
     }
 
     /** @return how many new steps were stored: 1, or 0 if this event id was already recorded */
@@ -108,7 +114,9 @@ public class IngestService {
         }
         NewStep step = new NewStep("srv:" + event.id(), Source.SERVER, Kind.EVENT, name, null, null, null, null,
                 requestId, detail(event.data()), null);
-        return ledger.append(event.account(), List.of(step), clock.instant());
+        int stored = ledger.append(event.account(), List.of(step), clock.instant());
+        watch.saved(name, requestId);
+        return stored;
     }
 
     private NewStep browserStep(String visit, BrowserStep step, Instant now) {

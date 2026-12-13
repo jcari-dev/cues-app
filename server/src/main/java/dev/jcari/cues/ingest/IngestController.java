@@ -2,6 +2,7 @@ package dev.jcari.cues.ingest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.jcari.cues.setup.SetupWatch;
 import dev.jcari.cues.web.ApiException;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -18,10 +19,12 @@ class IngestController {
 
     private final IngestService ingest;
     private final ObjectMapper json;
+    private final SetupWatch watch;
 
-    IngestController(IngestService ingest, ObjectMapper json) {
+    IngestController(IngestService ingest, ObjectMapper json, SetupWatch watch) {
         this.ingest = ingest;
         this.json = json;
+        this.watch = watch;
     }
 
     /**
@@ -37,7 +40,12 @@ class IngestController {
         } catch (JsonProcessingException e) {
             throw ApiException.badRequest("The batch is not valid JSON in the expected shape.");
         }
-        return Map.of("accepted", ingest.acceptBrowserBatch(origin, batch));
+        try {
+            return Map.of("accepted", ingest.acceptBrowserBatch(origin, batch));
+        } catch (ApiException e) {
+            watch.refused(e.getMessage());
+            throw e;
+        }
     }
 
     @PostMapping(path = "/server-events", consumes = MediaType.APPLICATION_JSON_VALUE)
