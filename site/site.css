@@ -33,7 +33,7 @@ button { font: inherit; color: inherit; }
 /* Hero */
 .hero { max-width: 1180px; margin: 0 auto; padding: 22px 24px 14px; text-align: center; display: grid; gap: 8px; justify-items: center; }
 .brand { font-weight: 800; font-size: 16px; letter-spacing: 0.2em; }
-.hero h1 { font-size: clamp(30px, 4.2vw, 50px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 800;
+.hero h1 { font-size: clamp(30px, 4.2vw, 50px); line-height: 1.05; padding-bottom: 0.12em; margin-bottom: -0.12em; letter-spacing: -0.035em; font-weight: 800;
   background: linear-gradient(180deg, #ffffff 30%, #a7f3e7); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lede { font-size: 16px; color: var(--ink-soft); }
 
