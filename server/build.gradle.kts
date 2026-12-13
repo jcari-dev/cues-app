@@ -33,6 +33,9 @@ tasks.processResources {
     from(rootProject.file("script/src/cues.js")) {
         into("static")
     }
+    from(rootProject.file("llms.txt")) {
+        into("static/support")
+    }
 }
 
 tasks.bootJar {

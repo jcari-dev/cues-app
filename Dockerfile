@@ -3,7 +3,7 @@
 # The Gradle image saves downloading the wrapper. Keep its version in step with gradle-wrapper.properties.
 FROM gradle:8.14-jdk21-alpine AS build
 WORKDIR /src
-COPY settings.gradle.kts build.gradle.kts ./
+COPY settings.gradle.kts build.gradle.kts llms.txt ./
 COPY sdk-java sdk-java
 COPY server server
 COPY script/src script/src

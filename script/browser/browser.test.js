@@ -14,6 +14,7 @@ const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
   '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
   .find((file) => file && fs.existsSync(file));
 const script = fs.readFileSync(path.join(__dirname, '../src/cues.js'));
+const SUPPORT = path.join(__dirname, '../../server/src/main/resources/static/support');
 const token = `v1.${Buffer.from('ana\n4000000000').toString('base64url')}.signature`;
 const expired = token.replace('signature', 'expired');
 const PAGE = `<!doctype html><script src="/cues.js" data-token="${token}" data-respect-dnt="false"></script>
@@ -36,6 +37,7 @@ let bodies = [];
 let down = false;
 let refused = 0;
 let sessions = 0;
+let signs = {};
 
 const steps = () => bodies.flatMap((body) => JSON.parse(body).steps);
 
@@ -65,6 +67,12 @@ before(async () => {
         `data-token-url="${page[2] || '/cues-token'}" ${page[1] === 'expired' ? `data-token="${expired}"` : ''}`));
     }
     if (request.url === '/cues.js') return response.writeHead(200, { 'content-type': 'text/javascript' }).end(script);
+    if (request.url === '/api/support/setup') return response.end(JSON.stringify(signs));
+    if (request.url === '/support/llms.txt') return response.end(fs.readFileSync(path.join(__dirname, '../../llms.txt')));
+    if (request.url.startsWith('/support/')) {
+      const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' }[path.extname(request.url)];
+      return response.writeHead(200, { 'content-type': type }).end(fs.readFileSync(path.join(SUPPORT, path.basename(request.url))));
+    }
     if (request.url === '/slow') await new Promise((resolve) => setTimeout(resolve, 300));
     const status = /^\/api\/(\d+)/.exec(request.url === '/expired' ? `/api/${sessions++ ? 500 : 401}` : request.url);
     if (status) return response.writeHead(Number(status[1]), { 'x-request-id': `req_${status[1]}` }).end('body');
@@ -93,7 +101,7 @@ beforeEach(() => {
 });
 
 /** Opens the page in a new tab and returns ways to use it. */
-async function open(url = '/account') {
+async function open(url = '/account', ready = '!!window.cues') {
   const devtools = `http://127.0.0.1:${fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]}/json`;
   const tab = await (await fetch(`${devtools}/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(tab.webSocketDebuggerUrl);
@@ -114,7 +122,7 @@ async function open(url = '/account') {
     return result.value;
   };
   await send('Page.navigate', { url: origin + url });
-  for (let i = 0; !await run('document.readyState === "complete" && !!window.cues'); i++) assert.ok(i < 2000, 'cues.js did not load');
+  for (let i = 0; !await run(`document.readyState === "complete" && ${ready}`); i++) assert.ok(i < 2000, 'The page did not load');
   return {
     run,
     /** A real mouse click, not element.click(). */
@@ -293,4 +301,62 @@ test('with the Cues server down the app works, and the steps arrive once it is b
   down = false;
   await until(() => steps().length === 3, 'The steps did not arrive');
   assert.deepEqual(steps().map((step) => step.n), [1, 2, 3]);
+});
+
+test('the setup page says what is missing or wrong, and moves on when a step works', async () => {
+  const at = (second) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  signs = { allowedOrigins: ['https://app.example.com'] };
+  const page = await open('/support/setup.html', 'document.getElementById("message").textContent.includes("SIGNATURE")');
+  const becomes = async (expression, text) => {
+    const deadline = Date.now() + 10000;
+    for (let now; !(now = await page.run(expression)).includes(text);) {
+      assert.ok(Date.now() < deadline, `Expected "${text}", not "${now}"`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
+  const shows = (text) => becomes('document.getElementById("live").innerText', text);
+  const moves = (text) => becomes('document.activeElement.textContent', text);
+  assert.match(await page.run('document.getElementById("message").textContent'), new RegExp(`already running at ${origin}`));
+  await page.run('document.querySelector("[data-go=\'1\']:not(.progress *)").click()');
+  await shows('Waiting for your page...');
+  signs.script = { origin: 'https://www.example.com', allowed: false, at: at(1) };
+  await shows('https://www.example.com is not on the list.');
+  signs.script = { origin: 'https://app.example.com', allowed: true, at: at(2) };
+  await shows('Your page loads Cues.');
+  await moves('Tell Cues who is signed in');
+  signs.refusal = { reason: 'The token expired.', at: at(3) };
+  await shows('The token expired.');
+  signs.page = { account: 'ana', at: at(4) };
+  await shows('Cues sees account ana.');
+  await moves('Now click your button');
+  signs.click = { name: 'cancel-subscription', label: 'Cancel', at: at(5) };
+  await shows('“Cancel” was clicked. Waiting for your server’s answer...');
+  signs.answer = { name: 'cancel-subscription', status: 200, requestId: 'req_1', at: at(5) };
+  await moves('Your site is connected');
+  assert.equal(await page.run('document.getElementById("trail").getAttribute("href")'), './?account=ana');
+  await page.run('document.querySelector("#proof summary").click()');
+  signs.save = { name: 'cancel-subscription', requestId: 'req_2', at: at(6) };
+  await shows('A save arrived, but it matches no click yet.');
+  signs.save.requestId = 'req_1';
+  await shows('The save is recorded and tied to the click.');
+  await page.close();
+});
+
+test('the Node code on the setup page signs a token in the documented format', async () => {
+  const page = await open('/support/setup.html', 'true');
+  const code = (await page.run('document.querySelector("#token [data-code=node]").textContent')).replace(/^import .*$/m, '');
+  let route;
+  const sent = {};
+  const process = { env: { CUES_SIGNING_SECRET: 'a secret' } };
+  const { createHmac } = require('node:crypto');
+  new Function('app', 'process', 'createHmac', code)({ get: (_, handler) => { route = handler; } }, process, createHmac);
+  const res = { sendStatus: (status) => { sent.status = status; }, set: () => res, type: () => res, send: (text) => { sent.text = text; } };
+  route({ session: {} }, res);
+  assert.equal(sent.status, 401);
+  route({ session: { accountId: 'ana' } }, res);
+  const [version, data, signature] = sent.text.split('.');
+  const [account, expiry] = Buffer.from(data, 'base64url').toString().split('\n');
+  assert.deepEqual([version, account, signature], ['v1', 'ana', createHmac('sha256', 'a secret').update(`v1.${data}`).digest('base64url')]);
+  assert.ok(Math.abs(expiry - Date.now() / 1000 - 43200) < 60);
+  await page.close();
 });

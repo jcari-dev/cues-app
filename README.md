@@ -85,7 +85,7 @@ npm run test:browser     # the script in a real headless Chrome
 npm run size             # fails if the script grows past 6 KB gzipped
 ```
 
-There are 139 tests: 97 for the server, 32 of them against a real PostgreSQL in Docker (including tamper detection), 12 for the Java client, and 30 for the browser script, 16 of them in headless Chrome. Start Docker before `./gradlew build`: without it, the 32 PostgreSQL tests are skipped, not failed.
+There are 141 tests: 97 for the server, 32 of them against a real PostgreSQL in Docker (including tamper detection), 12 for the Java client, and 32 for the browser script and the setup page, 18 of them in headless Chrome. Start Docker before `./gradlew build`: without it, the 32 PostgreSQL tests are skipped, not failed.
 
 ## License
 
